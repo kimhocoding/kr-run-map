@@ -26,6 +26,7 @@ import {
   isStrictlyOpenNow,
   matchesDistanceBucket,
   matchesPeriod,
+  matchesRegion,
 } from "./utils/raceUtils";
 import { LumaTimeline, type TabCounts } from "./components/LumaTimeline";
 import { MapCanvas } from "./components/MapCanvas";
@@ -36,6 +37,7 @@ const DEFAULT_FILTERS: FilterState = {
   query: "",
   scheduleTab: "all",
   category: "all",
+  region: "all",
   statuses: [],
   includePredicted: true,
   includeClosed: true,
@@ -178,6 +180,7 @@ export const App: React.FC = () => {
       filters.query.trim() !== "" ||
       filters.scheduleTab !== "all" ||
       filters.category !== "all" ||
+      filters.region !== "all" ||
       filters.statuses.length > 0 ||
       !filters.includeClosed ||
       filters.distanceBucket !== "all" ||
@@ -200,6 +203,7 @@ export const App: React.FC = () => {
         return false;
       }
       if (filters.category !== "all" && r.category !== filters.category) return false;
+      if (!matchesRegion(r, filters.region)) return false;
       if (!matchesDistanceBucket(r, filters.distanceBucket)) return false;
       if (!matchesPeriod(r, filters.period)) return false;
       if (filters.onlyGpx && !r.has_gpx) return false;

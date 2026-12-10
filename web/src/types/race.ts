@@ -112,6 +112,7 @@ export interface FilterState {
   query: string;
   scheduleTab: ScheduleTab;
   category: "all" | RaceCategory;
+  region: string;
   statuses: RaceStatus[];
   includePredicted: boolean;
   includeClosed: boolean;

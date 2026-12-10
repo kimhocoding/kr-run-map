@@ -31,6 +31,7 @@ import {
   STATUS_META,
   daysUntil,
   formatDday,
+  formatRegionFilterLabel,
   haversineKm,
   isClosingSoon,
   isEarlyClosed,
@@ -67,6 +68,36 @@ interface LumaTimelineProps {
 }
 
 const WEEKDAYS = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+
+const PROVINCE_OPTIONS: { value: string; label: string }[] = [
+  { value: "경기", label: "경기도" },
+  { value: "강원", label: "강원도" },
+  { value: "충북", label: "충청북도" },
+  { value: "충남", label: "충청남도" },
+  { value: "전북", label: "전북 (전라북도)" },
+  { value: "전남", label: "전라남도" },
+  { value: "경북", label: "경상북도" },
+  { value: "경남", label: "경상남도" },
+  { value: "제주", label: "제주도" },
+];
+
+const METRO_OPTIONS: { value: string; label: string }[] = [
+  { value: "서울", label: "서울특별시" },
+  { value: "인천", label: "인천광역시" },
+  { value: "대전", label: "대전광역시" },
+  { value: "세종", label: "세종특별자치시" },
+  { value: "광주", label: "광주광역시" },
+  { value: "대구", label: "대구광역시" },
+  { value: "울산", label: "울산광역시" },
+  { value: "부산", label: "부산광역시" },
+];
+
+const REGION_GROUP_OPTIONS: { value: string; label: string }[] = [
+  { value: "group:capital", label: "수도권 (서울·경기·인천)" },
+  { value: "group:chungcheong", label: "충청권 (대전·세종·충북·충남)" },
+  { value: "group:honam", label: "호남권 (광주·전북·전남)" },
+  { value: "group:yeongnam", label: "영남권 (부산·대구·울산·경북·경남)" },
+];
 
 const DISTANCE_OPTIONS: { value: DistanceBucket; label: string }[] = [
   { value: "all", label: "거리 전체" },
@@ -393,6 +424,50 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
           })}
         </div>
 
+        {/* Region (Province / Metro / Macro-Region) */}
+        <div className="relative">
+          <select
+            value={filters.region}
+            onChange={(e) => onFiltersChange({ ...filters, region: e.target.value })}
+            aria-label="지역 선택"
+            className={`appearance-none rounded-[10px] border py-1.5 pr-6.5 pl-2.5 text-xs font-semibold transition focus:outline-none cursor-pointer ${
+              filters.region !== "all"
+                ? "border-[#131517] bg-[#131517] text-white"
+                : "border-black/[0.07] bg-white text-[#3c4149] hover:border-black/15"
+            }`}
+          >
+            <option value="all" className="bg-white text-[#131517]">
+              지역 전체
+            </option>
+            <optgroup label="도 단위" className="bg-white text-[#131517]">
+              {PROVINCE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value} className="bg-white text-[#131517]">
+                  {o.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="특별시 · 광역시" className="bg-white text-[#131517]">
+              {METRO_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value} className="bg-white text-[#131517]">
+                  {o.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="권역별 모아보기" className="bg-white text-[#131517]">
+              {REGION_GROUP_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value} className="bg-white text-[#131517]">
+                  {o.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          <ChevronDown
+            className={`pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 ${
+              filters.region !== "all" ? "text-white/80" : "text-[#8a9099]"
+            }`}
+          />
+        </div>
+
         {/* Distance */}
         <div className="relative">
           <select
@@ -625,6 +700,16 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
       {/* Active Filter Chips */}
       {hasActiveFilters && !advancedOpen && (
         <div className="mb-4 flex flex-wrap items-center gap-1.5 text-[11px]">
+          {filters.region !== "all" && (
+            <button
+              type="button"
+              onClick={() => onFiltersChange({ ...filters, region: "all" })}
+              className="inline-flex items-center gap-1 rounded-full bg-[#131517] px-2.5 py-0.5 font-semibold text-white"
+            >
+              <MapPin className="h-3 w-3" />
+              {formatRegionFilterLabel(filters.region)} <X className="h-3 w-3" />
+            </button>
+          )}
           {filters.statuses.includes("upcoming") && (
             <button
               type="button"
