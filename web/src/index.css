@@ -1,0 +1,263 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    width: 100%;
+    background-color: #f7f8f9;
+    color: #131517;
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+      "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    font-feature-settings: "tnum" 1, "ss01" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(19, 21, 23, 0.14);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(19, 21, 23, 0.28);
+}
+
+/* Luma Seoul Hero Atmospheric Steel-Blue Blend */
+.luma-hero-bg {
+  background: linear-gradient(125deg, #7f9bb8 0%, #8ea8c3 48%, #9cb4cd 100%);
+}
+
+.luma-hero-mask {
+  background: linear-gradient(
+    90deg,
+    #86a1be 0%,
+    rgba(134, 161, 190, 0.96) 36%,
+    rgba(134, 161, 190, 0.55) 58%,
+    rgba(134, 161, 190, 0.08) 82%,
+    rgba(134, 161, 190, 0) 100%
+  );
+}
+
+/* Clean Apple-Maps-like crisp light map feel (Luma right sidebar style) */
+.luma-light-map .leaflet-tile-pane {
+  filter: saturate(0.75) brightness(1.03) contrast(0.96);
+}
+
+/* ============================================================
+   Luma-Style Crisp Minimalist Map Pins & Clusters
+   ============================================================ */
+.rm-luma-pin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px 4px 7px;
+  border-radius: 9999px;
+  background: #ffffff;
+  color: #131517;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  white-space: nowrap;
+  border: 1px solid rgba(19, 21, 23, 0.12);
+  box-shadow:
+    0 1px 3px rgba(19, 21, 23, 0.1),
+    0 4px 12px rgba(19, 21, 23, 0.1);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.14s ease, color 0.14s ease,
+    box-shadow 0.15s ease;
+  user-select: none;
+}
+
+.rm-luma-pin.is-predicted {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px dashed #8a9099;
+  color: #4b525c;
+}
+
+.rm-luma-pin:hover,
+.rm-luma-pin.is-hovered {
+  background: #131517;
+  color: #ffffff;
+  border-color: #131517;
+  transform: scale(1.08) translateY(-2px);
+  box-shadow: 0 8px 20px rgba(19, 21, 23, 0.24);
+  z-index: 900 !important;
+}
+
+.rm-luma-pin.is-selected {
+  background: #131517;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  transform: scale(1.12) translateY(-2px);
+  box-shadow:
+    0 0 0 2px #131517,
+    0 10px 24px rgba(19, 21, 23, 0.3);
+  z-index: 999 !important;
+}
+
+.rm-luma-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.rm-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  background: #24272c;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 0 0 3px rgba(126, 154, 184, 0.28),
+    0 4px 12px rgba(19, 21, 23, 0.22);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.14s ease;
+}
+.rm-cluster:hover {
+  transform: scale(1.1);
+  background: #131517;
+}
+
+/* Same-venue multi-race stacked pill pin */
+.rm-stack-pin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 10px;
+  border-radius: 9999px;
+  background: #ffffff;
+  color: #131517;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  border: 1.5px solid #131517;
+  box-shadow:
+    0 3px 0 -1px #ffffff,
+    0 3px 0 0.5px rgba(19, 21, 23, 0.28),
+    0 6px 16px rgba(19, 21, 23, 0.18);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.14s ease, color 0.14s ease;
+  user-select: none;
+}
+.rm-stack-pin:hover,
+.rm-stack-pin.is-active {
+  background: #131517;
+  color: #ffffff;
+  transform: scale(1.07) translateY(-2px);
+  z-index: 950 !important;
+}
+.rm-stack-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: #131517;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.rm-stack-pin:hover .rm-stack-count,
+.rm-stack-pin.is-active .rm-stack-count {
+  background: #ffffff;
+  color: #131517;
+}
+
+.rm-origin-pulse {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: rgba(29, 99, 220, 0.22);
+}
+.rm-origin-core {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #1d63dc;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(29, 99, 220, 0.45);
+}
+
+.rm-finish-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: #131517;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(19, 21, 23, 0.35);
+}
+
+.rm-live-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #e11d48;
+  border: 3px solid #ffffff;
+  box-shadow:
+    0 0 0 4px rgba(225, 29, 72, 0.26),
+    0 3px 10px rgba(19, 21, 23, 0.3);
+}
+
+.rm-cp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2.5px 7px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #131517;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid rgba(19, 21, 23, 0.22);
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(19, 21, 23, 0.14);
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 9px !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(4px);
+}
+.maplibregl-marker {
+  will-change: transform;
+}

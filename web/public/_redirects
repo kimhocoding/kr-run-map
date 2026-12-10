@@ -1,0 +1,3 @@
+# Cloudflare Pages SPA fallback (while allowing generated /race/* static SEO HTML)
+/race/:id /race/:id/index.html 200
+/* /index.html 200

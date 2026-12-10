@@ -1,0 +1,7 @@
+# Optional packages for live scraping & GPX parsing
+# Core pipeline runs with Python 3.10+ standard library and automatically
+# uses these packages when installed (e.g. in GitHub Actions).
+httpx>=0.27.0
+beautifulsoup4>=4.12.3
+lxml>=5.2.0
+gpxpy>=1.6.2

@@ -1,0 +1,69 @@
+name: Daily Race Data Sync & Static Deploy
+
+on:
+  schedule:
+    # Runs every day at 04:00 KST (19:00 UTC)
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install optional scraper dependencies
+        run: pip install -r scraper/requirements.txt
+
+      - name: Run 3-layer scraping, deduplication, prediction & validation pipeline
+        env:
+          NCP_MAPS_CLIENT_ID: ${{ secrets.NCP_MAPS_CLIENT_ID }}
+          NCP_MAPS_CLIENT_SECRET: ${{ secrets.NCP_MAPS_CLIENT_SECRET }}
+          NAVER_SEARCH_CLIENT_ID: ${{ secrets.NAVER_SEARCH_CLIENT_ID }}
+          NAVER_SEARCH_CLIENT_SECRET: ${{ secrets.NAVER_SEARCH_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scraper/run_pipeline.py
+
+      - name: Run pipeline unit tests
+        run: python -m unittest scraper/test_pipeline.py -v
+
+      - name: Commit updated race data if changed
+        run: |
+          git config user.name "kr-run-map-bot"
+          git config user.email "bot@kr-run-map.local"
+          git add web/public/data/ scraper/cache/
+          if git diff --staged --quiet; then
+            echo "No data changes detected."
+          else
+            git commit -m "chore(data): daily auto-sync $(date -u +'%Y-%m-%d')"
+            git push
+          fi
+
+  build_verify:
+    needs: sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout updated repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install & Build Static Web App + SEO Pages
+        working-directory: web
+        env:
+          VITE_NAVER_MAP_CLIENT_ID: ${{ secrets.VITE_NAVER_MAP_CLIENT_ID }}
+        run: |
+          npm ci
+          npm run build
