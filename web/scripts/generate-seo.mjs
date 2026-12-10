@@ -83,7 +83,13 @@ function main() {
   )}\n</urlset>\n`;
   fs.writeFileSync(path.join(DIST_DIR, "sitemap.xml"), sitemap, "utf-8");
 
-  console.log(`[seo] Generated sitemap.xml, robots.txt, and ${races.length} static race SEO pages.`);
+  // 4. GitHub Pages SPA fallback (404.html)
+  const indexHtmlPath = path.join(DIST_DIR, "index.html");
+  if (fs.existsSync(indexHtmlPath)) {
+    fs.copyFileSync(indexHtmlPath, path.join(DIST_DIR, "404.html"));
+  }
+
+  console.log(`[seo] Generated sitemap.xml, robots.txt, 404.html, and ${races.length} static race SEO pages.`);
 }
 
 main();
