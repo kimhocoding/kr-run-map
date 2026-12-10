@@ -74,7 +74,7 @@ const PROVINCE_OPTIONS: { value: string; label: string }[] = [
   { value: "강원", label: "강원도" },
   { value: "충북", label: "충청북도" },
   { value: "충남", label: "충청남도" },
-  { value: "전북", label: "전북 (전라북도)" },
+  { value: "전북", label: "전북" },
   { value: "전남", label: "전라남도" },
   { value: "경북", label: "경상북도" },
   { value: "경남", label: "경상남도" },
@@ -82,21 +82,21 @@ const PROVINCE_OPTIONS: { value: string; label: string }[] = [
 ];
 
 const METRO_OPTIONS: { value: string; label: string }[] = [
-  { value: "서울", label: "서울특별시" },
-  { value: "인천", label: "인천광역시" },
-  { value: "대전", label: "대전광역시" },
-  { value: "세종", label: "세종특별자치시" },
-  { value: "광주", label: "광주광역시" },
-  { value: "대구", label: "대구광역시" },
-  { value: "울산", label: "울산광역시" },
-  { value: "부산", label: "부산광역시" },
+  { value: "서울", label: "서울" },
+  { value: "인천", label: "인천" },
+  { value: "대전", label: "대전" },
+  { value: "세종", label: "세종" },
+  { value: "광주", label: "광주" },
+  { value: "대구", label: "대구" },
+  { value: "울산", label: "울산" },
+  { value: "부산", label: "부산" },
 ];
 
 const REGION_GROUP_OPTIONS: { value: string; label: string }[] = [
-  { value: "group:capital", label: "수도권 (서울·경기·인천)" },
-  { value: "group:chungcheong", label: "충청권 (대전·세종·충북·충남)" },
-  { value: "group:honam", label: "호남권 (광주·전북·전남)" },
-  { value: "group:yeongnam", label: "영남권 (부산·대구·울산·경북·경남)" },
+  { value: "group:capital", label: "수도권 전체" },
+  { value: "group:chungcheong", label: "충청권 전체" },
+  { value: "group:honam", label: "호남권 전체" },
+  { value: "group:yeongnam", label: "영남권 전체" },
 ];
 
 const DISTANCE_OPTIONS: { value: DistanceBucket; label: string }[] = [
@@ -430,7 +430,7 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
             value={filters.region}
             onChange={(e) => onFiltersChange({ ...filters, region: e.target.value })}
             aria-label="지역 선택"
-            className={`appearance-none rounded-[10px] border py-1.5 pr-6.5 pl-2.5 text-xs font-semibold transition focus:outline-none cursor-pointer ${
+            className={`max-w-[116px] appearance-none truncate rounded-[10px] border py-1.5 pr-6.5 pl-2.5 text-xs font-semibold transition focus:outline-none cursor-pointer ${
               filters.region !== "all"
                 ? "border-[#131517] bg-[#131517] text-white"
                 : "border-black/[0.07] bg-white text-[#3c4149] hover:border-black/15"
