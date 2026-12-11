@@ -126,10 +126,33 @@ export async function getValidSession(): Promise<SupabaseSession | null> {
   }
 }
 
+export function consumeOAuthErrorFromUrl(): string | null {
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const searchParams = new URLSearchParams(window.location.search);
+  const err =
+    hashParams.get("error_description") ||
+    hashParams.get("error") ||
+    searchParams.get("error_description") ||
+    searchParams.get("error");
+  if (!err) return null;
+
+  const url = new URL(window.location.href);
+  url.hash = "";
+  url.searchParams.delete("error");
+  url.searchParams.delete("error_code");
+  url.searchParams.delete("error_description");
+  window.history.replaceState({}, "", url.toString());
+
+  if (err.toLowerCase().includes("access_denied")) {
+    return "Google 로그인이 취소되었습니다.";
+  }
+  return `Google 로그인 중 오류가 발생했습니다: ${err}`;
+}
+
 export function startGoogleOAuth(): void {
   if (!isSupabaseConfigured) return;
   const redirectTo = encodeURIComponent(window.location.origin + window.location.pathname);
-  window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
+  window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}&prompt=select_account`;
 }
 
 export async function fetchSupabaseAuthProviders(): Promise<{

@@ -381,7 +381,7 @@ export async function getCurrentUserProfile(): Promise<UserProfile | null> {
       email: session.user.email,
       display_name:
         meta.full_name || meta.name || (session.user.email ? session.user.email.split("@")[0] : "러너"),
-      avatar_url: meta.avatar_url || null,
+      avatar_url: meta.avatar_url || meta.picture || null,
     };
   }
 

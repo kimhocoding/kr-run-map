@@ -37,6 +37,7 @@ import {
   listCommunityEvents,
   signOutUser,
 } from "./services/communityService";
+import { consumeOAuthErrorFromUrl } from "./lib/supabase";
 import { LumaTimeline, type TabCounts } from "./components/LumaTimeline";
 import { MapCanvas } from "./components/MapCanvas";
 import { RaceDetail } from "./components/RaceDetail";
@@ -190,6 +191,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let mounted = true;
+    const oauthErr = consumeOAuthErrorFromUrl();
+    if (oauthErr) {
+      setAuthModalState({ open: true, reason: oauthErr });
+    }
     Promise.all([getCurrentUserProfile(), listCommunityEvents()])
       .then(([profile, events]) => {
         if (!mounted) return;
@@ -607,7 +612,16 @@ export const App: React.FC = () => {
                       : "bg-white/90 text-[#131517] ring-1 ring-black/[0.08]"
                   }`}
                 >
-                  <User className="h-3.5 w-3.5 opacity-80" />
+                  {currentUser.avatar_url ? (
+                    <img
+                      src={currentUser.avatar_url}
+                      alt={currentUser.display_name}
+                      referrerPolicy="no-referrer"
+                      className="h-4.5 w-4.5 rounded-full object-cover"
+                    />
+                  ) : (
+                    <User className="h-3.5 w-3.5 opacity-80" />
+                  )}
                   <span className="max-w-[90px] truncate">{currentUser.display_name}</span>
                   <button
                     type="button"
