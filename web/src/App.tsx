@@ -532,119 +532,79 @@ export const App: React.FC = () => {
 
     return (
       <div className="min-h-dvh w-full bg-[#f7f8f9] text-[#131517]">
-        {/* Unified Luma Minimal Sticky Top Navigation */}
+        {/* Luma Ultra-Minimal Top Bar (No Cluttered Nav Tabs!) */}
         <header
-          className={`sticky top-0 z-[500] border-b backdrop-blur-md transition ${
+          className={`sticky top-0 z-[500] backdrop-blur-md transition ${
             isDarkHero
-              ? "border-white/10 bg-[#2d455b]/85 text-white"
-              : "border-black/[0.06] bg-white/85 text-[#131517]"
+              ? "border-b border-white/10 bg-[#2d455b]/85 text-white"
+              : "bg-[#e9ecf5]/70 text-[#131517]"
           }`}
         >
-          <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-2 px-4 py-3 sm:px-6">
-            {/* Left: Brand Wordmark -> Main Dashboard */}
-            <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+          <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-2 px-5 py-3.5 sm:px-7">
+            {/* Left: Brand Wordmark + Back to Dashboard when inside a sub-page */}
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => handleNavigateSection("dashboard")}
                 className={`shrink-0 text-[17px] font-bold tracking-[-0.03em] transition ${
-                  isDarkHero ? "text-white hover:text-white/90" : "text-[#131517] hover:opacity-80"
+                  isDarkHero ? "text-white hover:text-white/90" : "text-[#131517] hover:opacity-75"
                 }`}
               >
                 runmap
                 <span className={isDarkHero ? "text-white/60" : "text-[#8a9099]"}>✦</span>
               </button>
 
-              {/* Center Primary Nav: 대시보드 · 세션(Main) · 로드러닝 대회 · 트레일러닝 대회 · 하이킹(예정) */}
-              <nav className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
-                {(
-                  [
-                    { id: "dashboard" as const, label: "대시보드", badge: null },
-                    {
-                      id: "sessions" as const,
-                      label: "세션",
-                      badge: activeSessionCount > 0 ? String(activeSessionCount) : "MAIN",
-                    },
-                    { id: "road" as const, label: "로드러닝 대회", badge: null },
-                    { id: "trail" as const, label: "트레일러닝 대회", badge: null },
-                    { id: "hiking" as const, label: "하이킹", badge: "예정" },
-                  ] as const
-                ).map((item) => {
-                  const active = activeSection === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleNavigateSection(item.id)}
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-bold transition ${
-                        active
-                          ? isDarkHero
-                            ? "bg-white text-[#131517] shadow-xs"
-                            : "bg-[#131517] text-white shadow-xs"
-                          : isDarkHero
-                          ? "text-white/80 hover:bg-white/12 hover:text-white"
-                          : "text-[#5f6570] hover:bg-black/[0.05] hover:text-[#131517]"
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                      {item.badge && (
-                        <span
-                          className={`rounded-full px-1.5 py-0.2 text-[9.5px] font-extrabold tabular-nums ${
-                            active
-                              ? isDarkHero
-                                ? "bg-[#eceef1] text-[#131517]"
-                                : "bg-white/20 text-white"
-                              : item.id === "hiking"
-                              ? isDarkHero
-                                ? "bg-amber-400/25 text-amber-100"
-                                : "bg-amber-100 text-amber-800"
-                              : isDarkHero
-                              ? "bg-white/18 text-white"
-                              : "bg-indigo-50 text-indigo-700"
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
+              {activeSection !== "dashboard" && (
+                <button
+                  type="button"
+                  onClick={() => handleNavigateSection("dashboard")}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                    isDarkHero
+                      ? "bg-white/14 text-white/90 hover:bg-white/24"
+                      : "bg-black/[0.06] text-[#3c4149] hover:bg-black/[0.1]"
+                  }`}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>홈으로</span>
+                </button>
+              )}
             </div>
 
-            {/* Right Utility Actions */}
-            <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 text-[12.5px] font-medium">
+            {/* Right: Minimal Luma Actions (Clock + Login / User Profile) */}
+            <div className="flex shrink-0 items-center gap-2.5 text-[12.5px] font-medium">
               <span
-                className={`hidden tabular-nums xl:inline ${
-                  isDarkHero ? "text-white/75" : "text-[#8a9099]"
+                className={`hidden tabular-nums sm:inline ${
+                  isDarkHero ? "text-white/75" : "text-[#7d828c]"
                 }`}
               >
                 {clockLabel}
               </span>
 
-              <button
-                type="button"
-                onClick={() => handleOpenCreateMeetup()}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
-                  isDarkHero
-                    ? "bg-white text-[#131517] hover:bg-neutral-100"
-                    : "bg-[#131517] text-white hover:bg-black"
-                }`}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">세션 만들기</span>
-                <span className="sm:hidden">개설</span>
-              </button>
+              {activeSection !== "dashboard" && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreateMeetup()}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
+                    isDarkHero
+                      ? "bg-white text-[#131517] hover:bg-neutral-100"
+                      : "bg-[#131517] text-white hover:bg-black"
+                  }`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>세션 만들기</span>
+                </button>
+              )}
 
               {currentUser ? (
                 <div
                   className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-2 pl-2.5 text-xs font-semibold ${
                     isDarkHero
                       ? "bg-white/18 text-white ring-1 ring-white/20"
-                      : "bg-[#eceef1] text-[#131517]"
+                      : "bg-white/90 text-[#131517] ring-1 ring-black/[0.08]"
                   }`}
                 >
                   <User className="h-3.5 w-3.5 opacity-80" />
-                  <span className="max-w-[80px] truncate">{currentUser.display_name}</span>
+                  <span className="max-w-[90px] truncate">{currentUser.display_name}</span>
                   <button
                     type="button"
                     onClick={handleSignOut}
@@ -658,10 +618,10 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setAuthModalState({ open: true })}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     isDarkHero
                       ? "bg-white/18 text-white hover:bg-white/28"
-                      : "bg-[#eceef1] text-[#3c4149] hover:bg-[#e2e5ea] hover:text-[#131517]"
+                      : "bg-white/85 text-[#3c4149] ring-1 ring-black/[0.07] hover:bg-white hover:text-[#131517]"
                   }`}
                 >
                   로그인
@@ -671,19 +631,17 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* SECTION 1: MAIN DASHBOARD (Luma Home + Discover Hybrid) */}
+        {/* SECTION 1: MAIN DASHBOARD (Pure Luma Home: Hero + 추천 세션 + 카테고리 허브) */}
         {activeSection === "dashboard" && (
           <DashboardHome
             events={communityEvents}
             races={races}
             onNavigateSessions={() => handleNavigateSection("sessions")}
-            onNavigateRoadRaces={(reg) => handleNavigateSection("road", reg)}
-            onNavigateTrailRaces={(reg) => handleNavigateSection("trail", reg)}
+            onNavigateRoadRaces={() => handleNavigateSection("road")}
+            onNavigateTrailRaces={() => handleNavigateSection("trail")}
             onNavigateHiking={() => handleNavigateSection("hiking")}
             onSelectSession={handleSelectMeetup}
-            onSelectRace={handleSelectRace}
             onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
-            onOpenFullMap={() => setViewMode("map")}
           />
         )}
 
