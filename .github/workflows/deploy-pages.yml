@@ -40,6 +40,8 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           VITE_NAVER_MAP_CLIENT_ID: ${{ secrets.VITE_NAVER_MAP_CLIENT_ID }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           npm ci
           npm run build

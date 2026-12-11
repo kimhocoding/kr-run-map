@@ -1,6 +1,11 @@
 /// <reference types="vite/client" />
-declare module "maplibre-gl/dist/maplibre-gl-worker.mjs?url" {
-  const src: string;
-  export default src;
+
+interface ImportMetaEnv {
+  readonly VITE_NAVER_MAP_CLIENT_ID?: string;
+  readonly VITE_SUPABASE_URL?: string;
+  readonly VITE_SUPABASE_ANON_KEY?: string;
 }
 
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}

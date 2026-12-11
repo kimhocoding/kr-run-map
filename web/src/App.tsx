@@ -6,11 +6,14 @@ import {
   Clock,
   Heart,
   List,
+  LogOut,
   Map as MapIcon,
   Mountain,
   Plus,
   Search,
   Settings,
+  User,
+  Users,
 } from "lucide-react";
 import type {
   CourseData,
@@ -20,6 +23,7 @@ import type {
   ScheduleTab,
   SyncMeta,
 } from "./types/race";
+import type { CommunityEvent, UserProfile } from "./types/community";
 import {
   daysUntil,
   haversineKm,
@@ -28,10 +32,19 @@ import {
   matchesPeriod,
   matchesRegion,
 } from "./utils/raceUtils";
+import {
+  getCurrentUserProfile,
+  listCommunityEvents,
+  signOutUser,
+} from "./services/communityService";
 import { LumaTimeline, type TabCounts } from "./components/LumaTimeline";
 import { MapCanvas } from "./components/MapCanvas";
 import { RaceDetail } from "./components/RaceDetail";
 import { NaverGuideModal, ReportModal } from "./components/Modals";
+import { CommunitySection } from "./components/community/CommunitySection";
+import { CommunityDetail } from "./components/community/CommunityDetail";
+import { CreateEventModal } from "./components/community/CreateEventModal";
+import { AuthModal } from "./components/community/AuthModal";
 
 const DEFAULT_FILTERS: FilterState = {
   query: "",
@@ -51,6 +64,7 @@ const DEFAULT_FILTERS: FilterState = {
 
 const BOOKMARK_STORAGE_KEY = "kr-run-map:bookmarks:v1";
 type AppViewMode = "discover" | "map";
+type AppSection = "races" | "community";
 type MobileSheetSnap = "peek" | "half" | "full";
 
 function loadBookmarks(): Set<string> {
@@ -79,7 +93,18 @@ export const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<AppViewMode>("discover");
+  const [activeSection, setActiveSection] = useState<AppSection>("races");
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+
+  // Community Meetups & Auth State
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [communityEvents, setCommunityEvents] = useState<CommunityEvent[]>([]);
+  const [communityLoading, setCommunityLoading] = useState(true);
+  const [selectedMeetupId, setSelectedMeetupId] = useState<string | null>(null);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [authModalState, setAuthModalState] = useState<{ open: boolean; reason?: string }>({
+    open: false,
+  });
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
 
@@ -146,6 +171,75 @@ export const App: React.FC = () => {
     return () => {
       active = false;
     };
+  }, []);
+
+  // 1b. Load Auth Profile & Community Events (+ handle ?meetup=<id> deep-link)
+  const refreshCommunity = useCallback(async () => {
+    try {
+      const list = await listCommunityEvents();
+      setCommunityEvents(list);
+    } catch {
+      // ignore
+    } finally {
+      setCommunityLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([getCurrentUserProfile(), listCommunityEvents()])
+      .then(([profile, events]) => {
+        if (!mounted) return;
+        setCurrentUser(profile);
+        setCommunityEvents(events);
+        const meetupParam = new URLSearchParams(window.location.search).get("meetup");
+        if (meetupParam && events.some((e) => e.id === meetupParam)) {
+          setActiveSection("community");
+          setSelectedMeetupId(meetupParam);
+        }
+      })
+      .finally(() => {
+        if (mounted) setCommunityLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const selectedMeetup = useMemo(
+    () => communityEvents.find((e) => e.id === selectedMeetupId) ?? null,
+    [communityEvents, selectedMeetupId]
+  );
+
+  const handleSelectMeetup = useCallback((ev: CommunityEvent) => {
+    setSelectedMeetupId(ev.id);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("race");
+    url.searchParams.set("meetup", ev.id);
+    window.history.replaceState({}, "", url.toString());
+  }, []);
+
+  const handleCloseMeetup = useCallback(() => {
+    setSelectedMeetupId(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("meetup");
+    window.history.replaceState({}, "", url.toString());
+  }, []);
+
+  const handleOpenCreateMeetup = useCallback(() => {
+    if (!currentUser) {
+      setAuthModalState({
+        open: true,
+        reason: "러닝·트레일·하이킹·트래킹 모임을 개설하려면 먼저 로그인해 주세요.",
+      });
+      return;
+    }
+    setCreateModalOpen(true);
+  }, [currentUser]);
+
+  const handleSignOut = useCallback(async () => {
+    await signOutUser();
+    setCurrentUser(null);
   }, []);
 
   const handleToggleBookmark = useCallback((id: string) => {
@@ -472,109 +566,231 @@ export const App: React.FC = () => {
           {/* Left-to-Right Soft Mist Fade Mask (Luma Seoul signature!) */}
           <div className="luma-hero-mask pointer-events-none absolute inset-0" />
 
-          {/* Top Transparent Overlay Nav (Luma Exact Bar) */}
-          <header className="relative z-10 flex items-center justify-between px-5 py-4 sm:px-7">
-            <button
-              type="button"
-              onClick={() => {
-                handleResetFilters();
-                handleCloseDetail();
-              }}
-              className="text-[17px] font-bold tracking-[-0.03em] text-white/95 transition hover:text-white"
-            >
-              runmap<span className="text-white/60">✦</span>
-            </button>
+          {/* Top Transparent Overlay Nav (Luma Exact Bar + Official / Community Switch) */}
+          <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-7">
+            <div className="flex items-center gap-3 sm:gap-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSection("races");
+                  handleResetFilters();
+                  handleCloseDetail();
+                  handleCloseMeetup();
+                }}
+                className="text-[17px] font-bold tracking-[-0.03em] text-white/95 transition hover:text-white"
+              >
+                runmap<span className="text-white/60">✦</span>
+              </button>
 
-            <div className="flex items-center gap-3 sm:gap-5 text-[13px] font-medium text-white/85">
-              <span className="hidden tabular-nums sm:inline">{clockLabel}</span>
+              {/* Luma Top Section Pill Switch: 공식 대회 ↔ 커뮤니티 모임 */}
+              <nav className="inline-flex items-center rounded-full bg-white/15 p-0.5 backdrop-blur-xs ring-1 ring-white/18">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSection("races");
+                    handleCloseMeetup();
+                  }}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                    activeSection === "races"
+                      ? "bg-white text-[#131517] shadow-xs"
+                      : "text-white/85 hover:text-white"
+                  }`}
+                >
+                  공식 대회
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSection("community");
+                    handleCloseDetail();
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
+                    activeSection === "community"
+                      ? "bg-white text-[#131517] shadow-xs"
+                      : "text-white/85 hover:text-white"
+                  }`}
+                >
+                  <span>커뮤니티 모임</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
+                      activeSection === "community"
+                        ? "bg-[#eceef1] text-[#131517]"
+                        : "bg-white/20 text-white"
+                    }`}
+                  >
+                    {communityEvents.filter((e) => e.status !== "cancelled").length}
+                  </span>
+                </button>
+              </nav>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3.5 text-[13px] font-medium text-white/85">
+              <span className="hidden tabular-nums lg:inline">{clockLabel}</span>
+
+              {activeSection === "races" && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode("map")}
+                  className="hidden transition hover:text-white sm:inline"
+                >
+                  지도 탐색
+                </button>
+              )}
 
               <button
                 type="button"
-                onClick={() => setViewMode("map")}
-                className="transition hover:text-white"
+                onClick={handleOpenCreateMeetup}
+                className="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#131517] shadow-xs transition hover:bg-neutral-100 active:scale-95"
               >
-                지도 탐색
+                <Plus className="h-3.5 w-3.5" />
+                <span>모임 만들기</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setNaverGuideOpen(true)}
-                className="hidden transition hover:text-white sm:inline"
-              >
-                네이버 지도 설정
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setReportModalState({ open: true, race: null })}
-                className="rounded-full bg-white/18 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/28"
-              >
-                대회 제보
-              </button>
+              {currentUser ? (
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/18 py-1 pr-2 pl-2.5 text-xs font-semibold text-white backdrop-blur-xs ring-1 ring-white/20">
+                  <User className="h-3.5 w-3.5 text-white/80" />
+                  <span className="max-w-[90px] truncate">{currentUser.display_name}</span>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    title="로그아웃"
+                    className="rounded-full p-0.5 text-white/75 transition hover:bg-white/20 hover:text-white"
+                  >
+                    <LogOut className="h-3 w-3" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAuthModalState({ open: true })}
+                  className="rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/28"
+                >
+                  로그인
+                </button>
+              )}
             </div>
           </header>
 
           {/* Hero Content Container aligned with 2-Column Body Below */}
-          <div className="relative z-10 mx-auto max-w-[1040px] px-5 pt-10 pb-16 sm:pt-14 sm:pb-20">
-            <div className="max-w-[500px]">
-              {/* Circular Frosted Emblem */}
-              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
-                <Mountain className="h-5 w-5" />
-              </div>
-
-              <p className="text-[19px] font-medium tracking-[-0.02em] text-white/78 sm:text-[21px]">
-                지금 대회가 열리는 곳
-              </p>
-              <h1 className="mt-0.5 text-[40px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[48px]">
-                대한민국
-              </h1>
-
-              <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
-                <Clock className="h-4 w-4 text-white/75" />
-                <span>{clockLabel}</span>
-                <span className="text-white/40">·</span>
-                <span>
-                  공식 확정 {tabCounts.confirmed}개 (신청 가능 {tabCounts.open}개) · 발표 전 예상{" "}
-                  {tabCounts.predicted}개
-                </span>
-              </div>
-
-              <p className="mt-4 text-[14.5px] leading-[1.6] font-normal text-white/90">
-                도심 풀코스 마라톤부터 전국 시·군·구 소규모 지역 대회, 한라산·설악산·영남알프스
-                트레일러닝까지 매일 자동으로 업데이트합니다.
-              </p>
-
-              {/* Luma Exact Frosted Input + Crisp White Pill CTA */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setViewMode("map");
-                }}
-                className="mt-6 flex flex-wrap items-center gap-2"
-              >
-                <div className="relative flex-1 min-w-[210px] max-w-[300px]">
-                  <input
-                    type="text"
-                    value={filters.query}
-                    onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
-                    placeholder="대회명, 지역(제주·춘천·강원) 검색"
-                    className="w-full rounded-[10px] bg-white/22 px-3.5 py-2.5 text-[13.5px] font-medium text-white placeholder:text-white/70 backdrop-blur-xs ring-1 ring-white/15 transition focus:bg-white/28 focus:ring-white/40 focus:outline-none"
-                  />
+          <div className="relative z-10 mx-auto max-w-[1040px] px-5 pt-9 pb-14 sm:pt-12 sm:pb-18">
+            {activeSection === "races" ? (
+              <div className="max-w-[520px]">
+                {/* Circular Frosted Emblem */}
+                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
+                  <Mountain className="h-5 w-5" />
                 </div>
-                <button
-                  type="submit"
-                  className="rounded-full bg-white px-5 py-2.5 text-[13.5px] font-bold text-[#131517] shadow-sm transition hover:bg-neutral-100 active:scale-95"
+
+                <p className="text-[19px] font-medium tracking-[-0.02em] text-white/78 sm:text-[21px]">
+                  지금 대회가 열리는 곳
+                </p>
+                <h1 className="mt-0.5 text-[40px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[48px]">
+                  대한민국
+                </h1>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
+                  <Clock className="h-4 w-4 text-white/75" />
+                  <span>{clockLabel}</span>
+                  <span className="text-white/40">·</span>
+                  <span>
+                    공식 확정 {tabCounts.confirmed}개 (신청 가능 {tabCounts.open}개) · 발표 전 예상{" "}
+                    {tabCounts.predicted}개
+                  </span>
+                </div>
+
+                <p className="mt-4 text-[14.5px] leading-[1.6] font-normal text-white/90">
+                  도심 풀코스 마라톤부터 전국 시·군·구 소규모 지역 대회, 한라산·설악산·영남알프스
+                  트레일러닝까지 매일 자동으로 업데이트합니다.
+                </p>
+
+                {/* Luma Exact Frosted Input + Crisp White Pill CTA */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setViewMode("map");
+                  }}
+                  className="mt-6 flex flex-wrap items-center gap-2"
                 >
-                  지도에서 찾기
-                </button>
-              </form>
-            </div>
+                  <div className="relative flex-1 min-w-[210px] max-w-[300px]">
+                    <input
+                      type="text"
+                      value={filters.query}
+                      onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
+                      placeholder="대회명, 지역(제주·춘천·강원) 검색"
+                      className="w-full rounded-[10px] bg-white/22 px-3.5 py-2.5 text-[13.5px] font-medium text-white placeholder:text-white/70 backdrop-blur-xs ring-1 ring-white/15 transition focus:bg-white/28 focus:ring-white/40 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="rounded-full bg-white px-5 py-2.5 text-[13.5px] font-bold text-[#131517] shadow-sm transition hover:bg-neutral-100 active:scale-95"
+                  >
+                    지도에서 찾기
+                  </button>
+                </form>
+              </div>
+            ) : (
+              <div className="max-w-[540px]">
+                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
+                  <Users className="h-5 w-5" />
+                </div>
+
+                <p className="text-[19px] font-medium tracking-[-0.02em] text-white/78 sm:text-[21px]">
+                  누구나 열고 함께 달리는
+                </p>
+                <h1 className="mt-0.5 text-[38px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[46px]">
+                  러닝 · 아웃도어 모임
+                </h1>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
+                  <Clock className="h-4 w-4 text-white/75" />
+                  <span>{clockLabel}</span>
+                  <span className="text-white/40">·</span>
+                  <span>
+                    모집 중인 모임{" "}
+                    {communityEvents.filter((e) => e.status !== "cancelled").length}개 · 러닝 ·
+                    트레일러닝 · 하이킹 · 트래킹
+                  </span>
+                </div>
+
+                <p className="mt-4 text-[14.5px] leading-[1.6] font-normal text-white/90">
+                  한강 새벽 이지런부터 북한산·설악산 트레일러닝, 주말 일출 하이킹, 제주 숲길
+                  트래킹까지 직접 모임을 만들고 참여자를 모아보세요.
+                </p>
+
+                <div className="mt-6 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleOpenCreateMeetup}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-[13.5px] font-bold text-[#131517] shadow-sm transition hover:bg-neutral-100 active:scale-95"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>새 모임 만들기</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("races")}
+                    className="rounded-full bg-white/18 px-4 py-2.5 text-[13px] font-semibold text-white backdrop-blur-xs transition hover:bg-white/28"
+                  >
+                    공식 대회 일정 보기 →
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
         {/* Luma 2-Column Editorial Content Body */}
         <main className="mx-auto max-w-[1040px] px-5 py-9 sm:py-11">
-          {loading ? (
+          {activeSection === "community" ? (
+            <CommunitySection
+              events={communityEvents}
+              loading={communityLoading}
+              user={currentUser}
+              selectedEventId={selectedMeetupId}
+              onSelectEvent={handleSelectMeetup}
+              onOpenCreate={handleOpenCreateMeetup}
+              onOpenAuth={(reason) => setAuthModalState({ open: true, reason })}
+            />
+          ) : loading ? (
             <div className="py-20 text-center text-sm font-medium text-[#7d828c]">
               국내 모든 대회 데이터를 불러오는 중...
             </div>
@@ -747,6 +963,56 @@ export const App: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* Community Meetup Slide-Over Detail Sheet */}
+        {selectedMeetup && (
+          <div className="fixed inset-0 z-[820] flex justify-end">
+            <div
+              className="fixed inset-0 bg-black/28 backdrop-blur-[1.5px] transition-opacity"
+              onClick={handleCloseMeetup}
+            />
+            <div className="relative z-10 h-full w-full max-w-[500px] shadow-2xl">
+              <CommunityDetail
+                event={selectedMeetup}
+                user={currentUser}
+                onRequireLogin={(reason) => setAuthModalState({ open: true, reason })}
+                onRefresh={refreshCommunity}
+                onClose={handleCloseMeetup}
+              />
+            </div>
+          </div>
+        )}
+
+        <CreateEventModal
+          open={createModalOpen}
+          user={currentUser}
+          onRequireLogin={() =>
+            setAuthModalState({
+              open: true,
+              reason: "모임을 개설하려면 Google 또는 이메일로 로그인해 주세요.",
+            })
+          }
+          onClose={() => setCreateModalOpen(false)}
+          onCreated={(created) => {
+            setCommunityEvents((prev) =>
+              [...prev.filter((e) => e.id !== created.id), created].sort((a, b) =>
+                a.start_at.localeCompare(b.start_at)
+              )
+            );
+            setActiveSection("community");
+            handleSelectMeetup(created);
+          }}
+        />
+
+        <AuthModal
+          open={authModalState.open}
+          reason={authModalState.reason}
+          onClose={() => setAuthModalState({ open: false })}
+          onAuthenticated={(u) => {
+            setCurrentUser(u);
+            refreshCommunity();
+          }}
+        />
 
         <ReportModal
           open={reportModalState.open}
