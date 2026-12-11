@@ -1,5 +1,7 @@
 # 런맵 코리아 (`kr-run-map`)
 
+[![On GitHub's Eye View](https://img.shields.io/badge/on-GitHub's_Eye_View-39d0ff)](https://johnnythetank.github.io/githubs-eye-view/#layers=korea-running-races)
+
 국내 모든 러닝·트레일러닝 대회의 신청일, 일정, 코스(GPX·경사도 고도표)를 **네이버 지도**와 **연간 시즌 캘린더**로 탐색하고 매일 자동으로 업데이트하는 공공 아카이브 웹앱입니다.
 
 ---
