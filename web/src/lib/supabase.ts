@@ -188,8 +188,12 @@ export async function sbRest<T>(
 
   const headers: Record<string, string> = {
     apikey: SUPABASE_ANON_KEY,
-    Authorization: `Bearer ${session?.access_token || SUPABASE_ANON_KEY}`,
   };
+  if (session?.access_token) {
+    headers["Authorization"] = `Bearer ${session.access_token}`;
+  } else if (SUPABASE_ANON_KEY.startsWith("eyJ")) {
+    headers["Authorization"] = `Bearer ${SUPABASE_ANON_KEY}`;
+  }
   if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }

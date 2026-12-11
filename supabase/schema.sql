@@ -1,11 +1,10 @@
 -- ============================================================================
--- RunMap Korea (kr-run-map) — Community Meetups & RSVP Schema (Supabase)
--- Supports: Running, Trail Running, Hiking, Trekking
--- Auth: Google OAuth + Email Magic Link (Supabase Auth)
--- Security: Row Level Security (RLS) enabled on all tables
+-- RunMap Korea (kr-run-map) — Hardened Community Meetups & RSVP Schema (Supabase)
+-- Applied to project: grtxlksmtbyymleadyyp (Postgres 17)
+-- Security Advisors: 0 lints (RLS + (select auth.uid()) + TO role + WITH CHECK)
 -- ============================================================================
 
--- 1. User Profiles (auto-synced with auth.users)
+-- 1. User Profiles
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null,
@@ -19,30 +18,33 @@ alter table public.profiles enable row level security;
 
 create policy "Profiles are publicly readable"
   on public.profiles for select
+  to anon, authenticated
   using (true);
 
 create policy "Users can insert their own profile"
   on public.profiles for insert
-  with check (auth.uid() = id);
+  to authenticated
+  with check ((select auth.uid()) = id);
 
 create policy "Users can update their own profile"
   on public.profiles for update
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+  to authenticated
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
 
--- Trigger to auto-create profile on new Google/Email signup
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
-security definer set search_path = public
+security definer
+set search_path = ''
 as $$
 begin
   insert into public.profiles (id, display_name, avatar_url)
   values (
     new.id,
     coalesce(
-      new.raw_user_meta_data ->> 'full_name',
-      new.raw_user_meta_data ->> 'name',
+      nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
+      nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
       split_part(coalesce(new.email, '러너'), '@', 1)
     ),
     new.raw_user_meta_data ->> 'avatar_url'
@@ -52,10 +54,11 @@ begin
 end;
 $$;
 
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+
+create or replace trigger on_auth_user_created
   after insert on auth.users
-  for each row execute procedure public.handle_new_user();
+  for each row execute function public.handle_new_user();
 
 -- 2. Community Events (Running, Trail, Hiking, Trekking)
 create table if not exists public.community_events (
@@ -85,6 +88,7 @@ create table if not exists public.community_events (
   updated_at timestamptz not null default now()
 );
 
+create index if not exists idx_community_events_host_id on public.community_events (host_id);
 create index if not exists idx_community_events_start_at on public.community_events (start_at asc);
 create index if not exists idx_community_events_activity on public.community_events (activity_type);
 create index if not exists idx_community_events_region on public.community_events (region);
@@ -93,20 +97,24 @@ alter table public.community_events enable row level security;
 
 create policy "Community events are publicly readable"
   on public.community_events for select
+  to anon, authenticated
   using (true);
 
 create policy "Authenticated users can create community events"
   on public.community_events for insert
-  with check (auth.uid() = host_id);
+  to authenticated
+  with check ((select auth.uid()) = host_id);
 
 create policy "Hosts can update their own events"
   on public.community_events for update
-  using (auth.uid() = host_id)
-  with check (auth.uid() = host_id);
+  to authenticated
+  using ((select auth.uid()) = host_id)
+  with check ((select auth.uid()) = host_id);
 
 create policy "Hosts can delete their own events"
   on public.community_events for delete
-  using (auth.uid() = host_id);
+  to authenticated
+  using ((select auth.uid()) = host_id);
 
 -- 3. Event RSVPs (Confirmed / Pending Approval / Waitlist / Cancelled + Check-in)
 create table if not exists public.event_rsvps (
@@ -127,22 +135,38 @@ alter table public.event_rsvps enable row level security;
 
 create policy "RSVPs are publicly readable for event rosters"
   on public.event_rsvps for select
+  to anon, authenticated
   using (true);
 
 create policy "Authenticated users can RSVP for themselves"
   on public.event_rsvps for insert
-  with check (auth.uid() = user_id);
+  to authenticated
+  with check ((select auth.uid()) = user_id);
 
-create policy "Users can update/cancel their own RSVP, or Hosts can approve/check-in"
+create policy "Users can update their own RSVP or Hosts can manage event RSVPs"
   on public.event_rsvps for update
+  to authenticated
   using (
-    auth.uid() = user_id
+    (select auth.uid()) = user_id
     or exists (
       select 1 from public.community_events e
-      where e.id = event_id and e.host_id = auth.uid()
+      where e.id = event_id and e.host_id = (select auth.uid())
+    )
+  )
+  with check (
+    (select auth.uid()) = user_id
+    or exists (
+      select 1 from public.community_events e
+      where e.id = event_id and e.host_id = (select auth.uid())
     )
   );
 
 create policy "Users can delete their own RSVP"
   on public.event_rsvps for delete
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- 4. Explicit Data API Role Grants
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles, public.community_events, public.event_rsvps to anon, authenticated;
+grant insert, update, delete on public.profiles, public.community_events, public.event_rsvps to authenticated;
