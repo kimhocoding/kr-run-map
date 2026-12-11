@@ -132,6 +132,107 @@ export function startGoogleOAuth(): void {
   window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
 }
 
+export async function fetchSupabaseAuthProviders(): Promise<{
+  google: boolean;
+  email: boolean;
+}> {
+  if (!isSupabaseConfigured) return { google: false, email: false };
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_ANON_KEY },
+    });
+    if (!res.ok) return { google: false, email: true };
+    const data = (await res.json()) as { external?: Record<string, boolean> };
+    return {
+      google: Boolean(data.external?.google),
+      email: data.external?.email !== false,
+    };
+  } catch {
+    return { google: false, email: true };
+  }
+}
+
+export async function signInWithEmailPassword(
+  email: string,
+  password: string
+): Promise<SupabaseSession> {
+  if (!isSupabaseConfigured) throw new Error("Supabase is not configured");
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    user?: SupabaseSession["user"];
+    error_description?: string;
+    msg?: string;
+  };
+  if (!res.ok || !data.access_token || !data.user) {
+    const raw = (data.error_description || data.msg || "").toLowerCase();
+    if (raw.includes("invalid login credentials")) {
+      throw new Error("이메일 또는 비밀번호가 올바르지 않습니다. 처음이라면 '5초 간편 가입'을 이용해 주세요.");
+    }
+    if (raw.includes("email not confirmed")) {
+      throw new Error("이메일 인증이 완료되지 않은 계정입니다.");
+    }
+    throw new Error(data.error_description || data.msg || "로그인에 실패했습니다.");
+  }
+
+  const session: SupabaseSession = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || "",
+    expires_at: Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+    user: data.user,
+  };
+  saveSession(session);
+  return session;
+}
+
+export async function signUpInstantWithEmailPassword(
+  email: string,
+  password: string,
+  displayName: string
+): Promise<SupabaseSession> {
+  if (!isSupabaseConfigured) throw new Error("Supabase is not configured");
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/quick-signup`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      email: email.trim().toLowerCase(),
+      password,
+      display_name: displayName.trim(),
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    user?: SupabaseSession["user"];
+    error?: string;
+  };
+  if (!res.ok || !data.access_token || !data.user) {
+    throw new Error(data.error || "회원가입에 실패했습니다.");
+  }
+
+  const session: SupabaseSession = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || "",
+    expires_at: Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
+    user: data.user,
+  };
+  saveSession(session);
+  return session;
+}
+
 export async function sendEmailMagicLink(email: string): Promise<void> {
   if (!isSupabaseConfigured) throw new Error("Supabase is not configured");
   const redirectTo = window.location.origin + window.location.pathname;

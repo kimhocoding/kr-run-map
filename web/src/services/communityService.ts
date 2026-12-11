@@ -1,8 +1,11 @@
 import {
+  fetchSupabaseAuthProviders,
   getValidSession,
   isSupabaseConfigured,
   sbRest,
   sendEmailMagicLink,
+  signInWithEmailPassword,
+  signUpInstantWithEmailPassword,
   startGoogleOAuth,
   supabaseSignOut,
 } from "../lib/supabase";
@@ -393,6 +396,31 @@ export async function getCurrentUserProfile(): Promise<UserProfile | null> {
 
 export function triggerGoogleLogin(): void {
   startGoogleOAuth();
+}
+
+export async function getAvailableAuthProviders(): Promise<{ google: boolean; email: boolean }> {
+  return fetchSupabaseAuthProviders();
+}
+
+export async function loginWithEmailPassword(
+  email: string,
+  password: string
+): Promise<UserProfile> {
+  await signInWithEmailPassword(email, password);
+  const profile = await getCurrentUserProfile();
+  if (!profile) throw new Error("프로필을 불러오지 못했습니다.");
+  return profile;
+}
+
+export async function registerWithEmailPassword(
+  email: string,
+  password: string,
+  displayName: string
+): Promise<UserProfile> {
+  await signUpInstantWithEmailPassword(email, password, displayName);
+  const profile = await getCurrentUserProfile();
+  if (!profile) throw new Error("프로필을 불러오지 못했습니다.");
+  return profile;
 }
 
 export async function requestEmailMagicLink(email: string): Promise<void> {
