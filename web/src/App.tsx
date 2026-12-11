@@ -46,7 +46,7 @@ import { CommunityDetail } from "./components/community/CommunityDetail";
 import { CreateEventModal } from "./components/community/CreateEventModal";
 import { AuthModal } from "./components/community/AuthModal";
 import { DashboardHome, type SessionTemplatePreset } from "./components/DashboardHome";
-import { HikingComingSoon } from "./components/HikingComingSoon";
+import { HikingHub } from "./components/hiking/HikingHub";
 
 const DEFAULT_FILTERS: FilterState = {
   query: "",
@@ -196,9 +196,12 @@ export const App: React.FC = () => {
         setCurrentUser(profile);
         setCommunityEvents(events);
         const meetupParam = new URLSearchParams(window.location.search).get("meetup");
+        const trailParam = new URLSearchParams(window.location.search).get("trail");
         if (meetupParam && events.some((e) => e.id === meetupParam)) {
           setActiveSection("sessions");
           setSelectedMeetupId(meetupParam);
+        } else if (trailParam) {
+          setActiveSection("hiking");
         }
       })
       .finally(() => {
@@ -527,7 +530,8 @@ export const App: React.FC = () => {
   if (viewMode === "discover") {
     const activeSessionCount = communityEvents.filter((e) => e.status !== "cancelled").length;
     const isRaceSection = activeSection === "road" || activeSection === "trail";
-    const isDarkHero =
+    const isDarkHeader = activeSection !== "dashboard";
+    const isSharedHeroSection =
       activeSection === "sessions" || activeSection === "road" || activeSection === "trail";
 
     return (
@@ -535,7 +539,7 @@ export const App: React.FC = () => {
         {/* Luma Ultra-Minimal Top Bar (No Cluttered Nav Tabs!) */}
         <header
           className={`sticky top-0 z-[500] backdrop-blur-md transition ${
-            isDarkHero
+            isDarkHeader
               ? "border-b border-white/10 bg-[#2d455b]/85 text-white"
               : "bg-[#e9ecf5]/70 text-[#131517]"
           }`}
@@ -547,11 +551,11 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => handleNavigateSection("dashboard")}
                 className={`shrink-0 text-[17px] font-bold tracking-[-0.03em] transition ${
-                  isDarkHero ? "text-white hover:text-white/90" : "text-[#131517] hover:opacity-75"
+                  isDarkHeader ? "text-white hover:text-white/90" : "text-[#131517] hover:opacity-75"
                 }`}
               >
                 runmap
-                <span className={isDarkHero ? "text-white/60" : "text-[#8a9099]"}>✦</span>
+                <span className={isDarkHeader ? "text-white/60" : "text-[#8a9099]"}>✦</span>
               </button>
 
               {activeSection !== "dashboard" && (
@@ -559,7 +563,7 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={() => handleNavigateSection("dashboard")}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
-                    isDarkHero
+                    isDarkHeader
                       ? "bg-white/14 text-white/90 hover:bg-white/24"
                       : "bg-black/[0.06] text-[#3c4149] hover:bg-black/[0.1]"
                   }`}
@@ -574,7 +578,7 @@ export const App: React.FC = () => {
             <div className="flex shrink-0 items-center gap-2.5 text-[12.5px] font-medium">
               <span
                 className={`hidden tabular-nums sm:inline ${
-                  isDarkHero ? "text-white/75" : "text-[#7d828c]"
+                  isDarkHeader ? "text-white/75" : "text-[#7d828c]"
                 }`}
               >
                 {clockLabel}
@@ -585,7 +589,7 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={() => handleOpenCreateMeetup()}
                   className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
-                    isDarkHero
+                    isDarkHeader
                       ? "bg-white text-[#131517] hover:bg-neutral-100"
                       : "bg-[#131517] text-white hover:bg-black"
                   }`}
@@ -598,7 +602,7 @@ export const App: React.FC = () => {
               {currentUser ? (
                 <div
                   className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-2 pl-2.5 text-xs font-semibold ${
-                    isDarkHero
+                    isDarkHeader
                       ? "bg-white/18 text-white ring-1 ring-white/20"
                       : "bg-white/90 text-[#131517] ring-1 ring-black/[0.08]"
                   }`}
@@ -619,7 +623,7 @@ export const App: React.FC = () => {
                   type="button"
                   onClick={() => setAuthModalState({ open: true })}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                    isDarkHero
+                    isDarkHeader
                       ? "bg-white/18 text-white hover:bg-white/28"
                       : "bg-white/85 text-[#3c4149] ring-1 ring-black/[0.07] hover:bg-white hover:text-[#131517]"
                   }`}
@@ -645,22 +649,25 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* SECTION 2: HIKING (Coming Soon Roadmap + Live Hiking Sessions) */}
+        {/* SECTION 2: HIKING & TREKKING HUB (Full Korean 100대 명산 · 둘레길 Hub) */}
         {activeSection === "hiking" && (
-          <HikingComingSoon
+          <HikingHub
+            clockLabel={clockLabel}
             hikingSessions={communityEvents.filter(
               (e) =>
                 e.status !== "cancelled" &&
                 (e.activity_type === "hiking" || e.activity_type === "trekking")
             )}
             onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
-            onSelectSession={handleSelectMeetup}
-            onNavigateTrailRaces={() => handleNavigateSection("trail")}
+            onSelectSession={(ev) => {
+              setActiveSection("sessions");
+              handleSelectMeetup(ev);
+            }}
           />
         )}
 
         {/* SECTION 3/4/5: SESSIONS / ROAD RACES / TRAIL RACES (Atmospheric Hero + 2-Col Editorial) */}
-        {isDarkHero && (
+        {isSharedHeroSection && (
           <>
             <section className="luma-hero-bg relative overflow-hidden">
               <svg

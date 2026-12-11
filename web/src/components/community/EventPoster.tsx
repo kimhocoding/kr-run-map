@@ -8,6 +8,7 @@ interface EventPosterProps {
   coverTheme: string;
   coverImageUrl?: string | null;
   startAt?: string;
+  footerLabel?: string;
   distanceKm?: number | null;
   region?: string;
   size?: "sm" | "md" | "lg" | "studio";
@@ -29,6 +30,7 @@ export const EventPoster: React.FC<EventPosterProps> = ({
   coverTheme,
   coverImageUrl,
   startAt,
+  footerLabel,
   distanceKm,
   region,
   size = "md",
@@ -48,9 +50,10 @@ export const EventPoster: React.FC<EventPosterProps> = ({
 
   const dObj = startAt ? new Date(startAt) : null;
   const dateLabel =
-    dObj && !Number.isNaN(dObj.getTime())
+    footerLabel ??
+    (dObj && !Number.isNaN(dObj.getTime())
       ? `${dObj.getMonth() + 1}월 ${dObj.getDate()}일`
-      : "일정 미정";
+      : "일정 미정");
   const timeLabel =
     dObj && !Number.isNaN(dObj.getTime())
       ? `${String(dObj.getHours()).padStart(2, "0")}:${String(dObj.getMinutes()).padStart(2, "0")}`

@@ -14,6 +14,7 @@ import {
   type CommunityEvent,
 } from "../types/community";
 import { isStrictlyOpenNow } from "../utils/raceUtils";
+import { HIKING_TRAILS } from "../data/hikingTrails";
 import { EventPoster } from "./community/EventPoster";
 
 export interface SessionTemplatePreset {
@@ -168,6 +169,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               coverTheme="midnight"
               distanceKm={10}
               region="한강"
+              footerLabel="새벽 이지런"
               size="lg"
             />
           </div>
@@ -177,6 +179,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               coverTheme="forest"
               distanceKm={20}
               region="북한산"
+              footerLabel="능선 트레일"
               size="md"
             />
           </div>
@@ -186,6 +189,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               coverTheme="sunrise"
               distanceKm={8}
               region="설악산"
+              footerLabel="일출 하이킹"
               size="lg"
             />
           </div>
@@ -195,6 +199,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               coverTheme="alpine"
               distanceKm={12}
               region="제주"
+              footerLabel="숲길 트래킹"
               size="md"
             />
           </div>
@@ -337,6 +342,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                       coverTheme={tpl.cover_theme}
                       distanceKm={tpl.distance_km}
                       region={tpl.region}
+                      footerLabel="템플릿"
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
@@ -436,29 +442,24 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
             </button>
 
-            {/* 4. 하이킹 (추후 예정) */}
+            {/* 4. 하이킹 · 트래킹 */}
             <button
               type="button"
               onClick={onNavigateHiking}
-              className="group flex items-center justify-between gap-4 rounded-[18px] border border-dashed border-black/[0.12] bg-[#fafbfc] p-5 text-left transition hover:-translate-y-0.5 hover:border-amber-500/40 hover:bg-white hover:shadow-[0_10px_28px_rgba(19,21,23,0.05)]"
+              className="group flex items-center justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_10px_28px_rgba(19,21,23,0.07)]"
             >
               <div className="flex items-center gap-4 min-w-0">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-amber-50 text-amber-700">
                   <Compass className="h-5.5 w-5.5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[16px] font-bold text-[#131517]">하이킹</span>
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-800">
-                      준비 중
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-[13px] text-[#8a9099]">
-                    전국 명산 · 둘레길 코스 허브 오픈 예정
+                  <div className="text-[16px] font-bold text-[#131517]">하이킹 · 트래킹</div>
+                  <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
+                    총 {HIKING_TRAILS.length}개 명산·둘레길 · GPX 고도표 &amp; 실시간 기상
                   </div>
                 </div>
               </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-[#b0b6c0] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
             </button>
           </div>
         </section>
