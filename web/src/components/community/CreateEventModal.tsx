@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Calendar,
   Compass,
@@ -27,10 +27,12 @@ import {
   createCommunityEvent,
 } from "../../services/communityService";
 import { EventPoster } from "./EventPoster";
+import type { SessionTemplatePreset } from "../DashboardHome";
 
 interface CreateEventModalProps {
   open: boolean;
   user: UserProfile | null;
+  initialPreset?: SessionTemplatePreset | null;
   onRequireLogin: () => void;
   onClose: () => void;
   onCreated: (event: CommunityEvent) => void;
@@ -66,6 +68,7 @@ function defaultDateStr(daysAhead = 3): string {
 export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   open,
   user,
+  initialPreset,
   onRequireLogin,
   onClose,
   onCreated,
@@ -97,6 +100,23 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !initialPreset) return;
+    setTitle(initialPreset.title);
+    setActivityType(initialPreset.activity_type);
+    setCoverTheme(initialPreset.cover_theme);
+    setCoverImageUrl("");
+    setRegion(initialPreset.region);
+    setCity(initialPreset.city);
+    setVenue(initialPreset.venue);
+    setLat(initialPreset.lat);
+    setLng(initialPreset.lng);
+    setDistanceKm(String(initialPreset.distance_km));
+    setElevationGain(initialPreset.elevation_gain_m ? String(initialPreset.elevation_gain_m) : "");
+    setPaceOrLevel(initialPreset.pace_or_level);
+    setDescription(initialPreset.description);
+  }, [open, initialPreset]);
 
   if (!open) return null;
 

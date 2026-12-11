@@ -45,6 +45,8 @@ import { CommunitySection } from "./components/community/CommunitySection";
 import { CommunityDetail } from "./components/community/CommunityDetail";
 import { CreateEventModal } from "./components/community/CreateEventModal";
 import { AuthModal } from "./components/community/AuthModal";
+import { DashboardHome, type SessionTemplatePreset } from "./components/DashboardHome";
+import { HikingComingSoon } from "./components/HikingComingSoon";
 
 const DEFAULT_FILTERS: FilterState = {
   query: "",
@@ -64,7 +66,7 @@ const DEFAULT_FILTERS: FilterState = {
 
 const BOOKMARK_STORAGE_KEY = "kr-run-map:bookmarks:v1";
 type AppViewMode = "discover" | "map";
-type AppSection = "races" | "community";
+type AppSection = "dashboard" | "sessions" | "road" | "trail" | "hiking";
 type MobileSheetSnap = "peek" | "half" | "full";
 
 function loadBookmarks(): Set<string> {
@@ -93,7 +95,7 @@ export const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const [viewMode, setViewMode] = useState<AppViewMode>("discover");
-  const [activeSection, setActiveSection] = useState<AppSection>("races");
+  const [activeSection, setActiveSection] = useState<AppSection>("dashboard");
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
 
   // Community Meetups & Auth State
@@ -102,6 +104,7 @@ export const App: React.FC = () => {
   const [communityLoading, setCommunityLoading] = useState(true);
   const [selectedMeetupId, setSelectedMeetupId] = useState<string | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createPreset, setCreatePreset] = useState<SessionTemplatePreset | null>(null);
   const [authModalState, setAuthModalState] = useState<{ open: boolean; reason?: string }>({
     open: false,
   });
@@ -194,7 +197,7 @@ export const App: React.FC = () => {
         setCommunityEvents(events);
         const meetupParam = new URLSearchParams(window.location.search).get("meetup");
         if (meetupParam && events.some((e) => e.id === meetupParam)) {
-          setActiveSection("community");
+          setActiveSection("sessions");
           setSelectedMeetupId(meetupParam);
         }
       })
@@ -226,16 +229,44 @@ export const App: React.FC = () => {
     window.history.replaceState({}, "", url.toString());
   }, []);
 
-  const handleOpenCreateMeetup = useCallback(() => {
-    if (!currentUser) {
-      setAuthModalState({
-        open: true,
-        reason: "러닝·트레일·하이킹·트래킹 모임을 개설하려면 먼저 로그인해 주세요.",
-      });
-      return;
-    }
-    setCreateModalOpen(true);
-  }, [currentUser]);
+  const handleOpenCreateMeetup = useCallback(
+    (template?: SessionTemplatePreset) => {
+      setCreatePreset(template ?? null);
+      if (!currentUser) {
+        setAuthModalState({
+          open: true,
+          reason: "러닝·트레일·하이킹·트래킹 세션을 개설하려면 먼저 로그인해 주세요.",
+        });
+        return;
+      }
+      setCreateModalOpen(true);
+    },
+    [currentUser]
+  );
+
+  const handleNavigateSection = useCallback(
+    (section: AppSection, regionOverride?: string) => {
+      setActiveSection(section);
+      setViewMode("discover");
+      setSelectedRaceId(null);
+      setSelectedMeetupId(null);
+      if (section === "road") {
+        setFilters((prev) => ({
+          ...prev,
+          category: "road",
+          region: regionOverride ?? prev.region,
+        }));
+      } else if (section === "trail") {
+        setFilters((prev) => ({
+          ...prev,
+          category: "trail",
+          region: regionOverride ?? prev.region,
+        }));
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    []
+  );
 
   const handleSignOut = useCallback(async () => {
     await signOutUser();
@@ -491,170 +522,134 @@ export const App: React.FC = () => {
     mobileSnap === "peek" ? "h-14" : mobileSnap === "half" ? "h-[50dvh]" : "h-[85dvh]";
 
   // =========================================================================
-  // VIEW A: Luma Seoul Full-Bleed Editorial Discover + Sticky Interactive Map
+  // VIEW A: Luma Main Dashboard (Sessions Main + Road / Trail / Hiking Subs)
   // =========================================================================
   if (viewMode === "discover") {
+    const activeSessionCount = communityEvents.filter((e) => e.status !== "cancelled").length;
+    const isRaceSection = activeSection === "road" || activeSection === "trail";
+    const isDarkHero =
+      activeSection === "sessions" || activeSection === "road" || activeSection === "trail";
+
     return (
       <div className="min-h-dvh w-full bg-[#f7f8f9] text-[#131517]">
-        {/* Luma Full-Bleed Atmospheric Hero */}
-        <section className="luma-hero-bg relative overflow-hidden">
-          {/* Right-side Serene Korean Mountain Ridge & Trail Topographic Artwork */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 1440 460"
-            preserveAspectRatio="xMidYMid slice"
-            className="pointer-events-none absolute inset-0 h-full w-full"
-          >
-            <defs>
-              <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#6c87a6" stopOpacity="0.65" />
-                <stop offset="100%" stopColor="#4f6c8c" stopOpacity="0.88" />
-              </linearGradient>
-              <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#4c6b82" stopOpacity="0.82" />
-                <stop offset="100%" stopColor="#2e4a5e" stopOpacity="0.95" />
-              </linearGradient>
-              <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#27474e" stopOpacity="0.92" />
-                <stop offset="100%" stopColor="#162d36" stopOpacity="0.98" />
-              </linearGradient>
-              <linearGradient id="sunGlow" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#e6f0fa" stopOpacity="0.5" />
-                <stop offset="100%" stopColor="#8ea8c3" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-
-            {/* Soft Dawn Atmospheric Halo */}
-            <circle cx="1120" cy="110" r="240" fill="url(#sunGlow)" />
-
-            {/* Subtle Topographic Contour Lines on Right */}
-            <g fill="none" stroke="#ffffff" strokeOpacity="0.14" strokeWidth="1.2">
-              <path d="M720 460 Q 910 220, 1100 250 T 1460 120" />
-              <path d="M770 460 Q 950 255, 1140 280 T 1460 165" />
-              <path d="M820 460 Q 990 290, 1180 310 T 1460 210" />
-              <path d="M650 460 Q 860 185, 1060 215 T 1460 70" />
-            </g>
-
-            {/* Layered Korean Granite Mountain Ridges */}
-            <path
-              d="M520 460 L690 270 L795 310 L935 168 L1045 232 L1175 112 L1315 215 L1440 155 L1440 460 Z"
-              fill="url(#ridgeFar)"
-            />
-            <path
-              d="M620 460 L785 298 L890 335 L1035 198 L1155 268 L1285 170 L1440 245 L1440 460 Z"
-              fill="url(#ridgeMid)"
-            />
-            <path
-              d="M740 460 L895 340 L1020 368 L1165 256 L1290 318 L1440 242 L1440 460 Z"
-              fill="url(#ridgeNear)"
-            />
-
-            {/* Winding Illuminated Trail Ribbon on Ridge */}
-            <path
-              d="M895 458 C 940 398, 995 372, 1052 332 C 1108 294, 1138 272, 1175 248 C 1222 218, 1270 194, 1320 178"
-              fill="none"
-              stroke="#dbeafe"
-              strokeWidth="2.4"
-              strokeDasharray="6 6"
-              strokeLinecap="round"
-              opacity="0.72"
-            />
-            <circle cx="1175" cy="248" r="5" fill="#ffffff" />
-            <circle cx="1175" cy="248" r="12" fill="#ffffff" fillOpacity="0.22" />
-          </svg>
-
-          {/* Left-to-Right Soft Mist Fade Mask (Luma Seoul signature!) */}
-          <div className="luma-hero-mask pointer-events-none absolute inset-0" />
-
-          {/* Top Transparent Overlay Nav (Luma Exact Bar + Official / Community Switch) */}
-          <header className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-7">
-            <div className="flex items-center gap-3 sm:gap-5">
+        {/* Unified Luma Minimal Sticky Top Navigation */}
+        <header
+          className={`sticky top-0 z-[500] border-b backdrop-blur-md transition ${
+            isDarkHero
+              ? "border-white/10 bg-[#2d455b]/85 text-white"
+              : "border-black/[0.06] bg-white/85 text-[#131517]"
+          }`}
+        >
+          <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-2 px-4 py-3 sm:px-6">
+            {/* Left: Brand Wordmark -> Main Dashboard */}
+            <div className="flex items-center gap-3 sm:gap-5 min-w-0">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveSection("races");
-                  handleResetFilters();
-                  handleCloseDetail();
-                  handleCloseMeetup();
-                }}
-                className="text-[17px] font-bold tracking-[-0.03em] text-white/95 transition hover:text-white"
+                onClick={() => handleNavigateSection("dashboard")}
+                className={`shrink-0 text-[17px] font-bold tracking-[-0.03em] transition ${
+                  isDarkHero ? "text-white hover:text-white/90" : "text-[#131517] hover:opacity-80"
+                }`}
               >
-                runmap<span className="text-white/60">✦</span>
+                runmap
+                <span className={isDarkHero ? "text-white/60" : "text-[#8a9099]"}>✦</span>
               </button>
 
-              {/* Luma Top Section Pill Switch: 공식 대회 ↔ 커뮤니티 모임 */}
-              <nav className="inline-flex items-center rounded-full bg-white/15 p-0.5 backdrop-blur-xs ring-1 ring-white/18">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveSection("races");
-                    handleCloseMeetup();
-                  }}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                    activeSection === "races"
-                      ? "bg-white text-[#131517] shadow-xs"
-                      : "text-white/85 hover:text-white"
-                  }`}
-                >
-                  공식 대회
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveSection("community");
-                    handleCloseDetail();
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
-                    activeSection === "community"
-                      ? "bg-white text-[#131517] shadow-xs"
-                      : "text-white/85 hover:text-white"
-                  }`}
-                >
-                  <span>커뮤니티 모임</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
-                      activeSection === "community"
-                        ? "bg-[#eceef1] text-[#131517]"
-                        : "bg-white/20 text-white"
-                    }`}
-                  >
-                    {communityEvents.filter((e) => e.status !== "cancelled").length}
-                  </span>
-                </button>
+              {/* Center Primary Nav: 대시보드 · 세션(Main) · 로드러닝 대회 · 트레일러닝 대회 · 하이킹(예정) */}
+              <nav className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
+                {(
+                  [
+                    { id: "dashboard" as const, label: "대시보드", badge: null },
+                    {
+                      id: "sessions" as const,
+                      label: "세션",
+                      badge: activeSessionCount > 0 ? String(activeSessionCount) : "MAIN",
+                    },
+                    { id: "road" as const, label: "로드러닝 대회", badge: null },
+                    { id: "trail" as const, label: "트레일러닝 대회", badge: null },
+                    { id: "hiking" as const, label: "하이킹", badge: "예정" },
+                  ] as const
+                ).map((item) => {
+                  const active = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleNavigateSection(item.id)}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-bold transition ${
+                        active
+                          ? isDarkHero
+                            ? "bg-white text-[#131517] shadow-xs"
+                            : "bg-[#131517] text-white shadow-xs"
+                          : isDarkHero
+                          ? "text-white/80 hover:bg-white/12 hover:text-white"
+                          : "text-[#5f6570] hover:bg-black/[0.05] hover:text-[#131517]"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {item.badge && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.2 text-[9.5px] font-extrabold tabular-nums ${
+                            active
+                              ? isDarkHero
+                                ? "bg-[#eceef1] text-[#131517]"
+                                : "bg-white/20 text-white"
+                              : item.id === "hiking"
+                              ? isDarkHero
+                                ? "bg-amber-400/25 text-amber-100"
+                                : "bg-amber-100 text-amber-800"
+                              : isDarkHero
+                              ? "bg-white/18 text-white"
+                              : "bg-indigo-50 text-indigo-700"
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </nav>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3.5 text-[13px] font-medium text-white/85">
-              <span className="hidden tabular-nums lg:inline">{clockLabel}</span>
-
-              {activeSection === "races" && (
-                <button
-                  type="button"
-                  onClick={() => setViewMode("map")}
-                  className="hidden transition hover:text-white sm:inline"
-                >
-                  지도 탐색
-                </button>
-              )}
+            {/* Right Utility Actions */}
+            <div className="flex shrink-0 items-center gap-2 sm:gap-2.5 text-[12.5px] font-medium">
+              <span
+                className={`hidden tabular-nums xl:inline ${
+                  isDarkHero ? "text-white/75" : "text-[#8a9099]"
+                }`}
+              >
+                {clockLabel}
+              </span>
 
               <button
                 type="button"
-                onClick={handleOpenCreateMeetup}
-                className="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#131517] shadow-xs transition hover:bg-neutral-100 active:scale-95"
+                onClick={() => handleOpenCreateMeetup()}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
+                  isDarkHero
+                    ? "bg-white text-[#131517] hover:bg-neutral-100"
+                    : "bg-[#131517] text-white hover:bg-black"
+                }`}
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>모임 만들기</span>
+                <span className="hidden sm:inline">세션 만들기</span>
+                <span className="sm:hidden">개설</span>
               </button>
 
               {currentUser ? (
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-white/18 py-1 pr-2 pl-2.5 text-xs font-semibold text-white backdrop-blur-xs ring-1 ring-white/20">
-                  <User className="h-3.5 w-3.5 text-white/80" />
-                  <span className="max-w-[90px] truncate">{currentUser.display_name}</span>
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-2 pl-2.5 text-xs font-semibold ${
+                    isDarkHero
+                      ? "bg-white/18 text-white ring-1 ring-white/20"
+                      : "bg-[#eceef1] text-[#131517]"
+                  }`}
+                >
+                  <User className="h-3.5 w-3.5 opacity-80" />
+                  <span className="max-w-[80px] truncate">{currentUser.display_name}</span>
                   <button
                     type="button"
                     onClick={handleSignOut}
                     title="로그아웃"
-                    className="rounded-full p-0.5 text-white/75 transition hover:bg-white/20 hover:text-white"
+                    className="rounded-full p-0.5 opacity-75 transition hover:opacity-100"
                   >
                     <LogOut className="h-3 w-3" />
                   </button>
@@ -663,164 +658,239 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setAuthModalState({ open: true })}
-                  className="rounded-full bg-white/18 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-xs transition hover:bg-white/28"
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                    isDarkHero
+                      ? "bg-white/18 text-white hover:bg-white/28"
+                      : "bg-[#eceef1] text-[#3c4149] hover:bg-[#e2e5ea] hover:text-[#131517]"
+                  }`}
                 >
                   로그인
                 </button>
               )}
             </div>
-          </header>
+          </div>
+        </header>
 
-          {/* Hero Content Container aligned with 2-Column Body Below */}
-          <div className="relative z-10 mx-auto max-w-[1040px] px-5 pt-9 pb-14 sm:pt-12 sm:pb-18">
-            {activeSection === "races" ? (
-              <div className="max-w-[520px]">
-                {/* Circular Frosted Emblem */}
-                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
-                  <Mountain className="h-5 w-5" />
+        {/* SECTION 1: MAIN DASHBOARD (Luma Home + Discover Hybrid) */}
+        {activeSection === "dashboard" && (
+          <DashboardHome
+            events={communityEvents}
+            races={races}
+            onNavigateSessions={() => handleNavigateSection("sessions")}
+            onNavigateRoadRaces={(reg) => handleNavigateSection("road", reg)}
+            onNavigateTrailRaces={(reg) => handleNavigateSection("trail", reg)}
+            onNavigateHiking={() => handleNavigateSection("hiking")}
+            onSelectSession={handleSelectMeetup}
+            onSelectRace={handleSelectRace}
+            onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
+            onOpenFullMap={() => setViewMode("map")}
+          />
+        )}
+
+        {/* SECTION 2: HIKING (Coming Soon Roadmap + Live Hiking Sessions) */}
+        {activeSection === "hiking" && (
+          <HikingComingSoon
+            hikingSessions={communityEvents.filter(
+              (e) =>
+                e.status !== "cancelled" &&
+                (e.activity_type === "hiking" || e.activity_type === "trekking")
+            )}
+            onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
+            onSelectSession={handleSelectMeetup}
+            onNavigateTrailRaces={() => handleNavigateSection("trail")}
+          />
+        )}
+
+        {/* SECTION 3/4/5: SESSIONS / ROAD RACES / TRAIL RACES (Atmospheric Hero + 2-Col Editorial) */}
+        {isDarkHero && (
+          <>
+            <section className="luma-hero-bg relative overflow-hidden">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 1440 460"
+                preserveAspectRatio="xMidYMid slice"
+                className="pointer-events-none absolute inset-0 h-full w-full"
+              >
+                <defs>
+                  <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#6c87a6" stopOpacity="0.65" />
+                    <stop offset="100%" stopColor="#4f6c8c" stopOpacity="0.88" />
+                  </linearGradient>
+                  <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#4c6b82" stopOpacity="0.82" />
+                    <stop offset="100%" stopColor="#2e4a5e" stopOpacity="0.95" />
+                  </linearGradient>
+                  <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#27474e" stopOpacity="0.92" />
+                    <stop offset="100%" stopColor="#162d36" stopOpacity="0.98" />
+                  </linearGradient>
+                  <linearGradient id="sunGlow" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#e6f0fa" stopOpacity="0.5" />
+                    <stop offset="100%" stopColor="#8ea8c3" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <circle cx="1120" cy="110" r="240" fill="url(#sunGlow)" />
+                <g fill="none" stroke="#ffffff" strokeOpacity="0.14" strokeWidth="1.2">
+                  <path d="M720 460 Q 910 220, 1100 250 T 1460 120" />
+                  <path d="M770 460 Q 950 255, 1140 280 T 1460 165" />
+                  <path d="M820 460 Q 990 290, 1180 310 T 1460 210" />
+                </g>
+                <path
+                  d="M520 460 L690 270 L795 310 L935 168 L1045 232 L1175 112 L1315 215 L1440 155 L1440 460 Z"
+                  fill="url(#ridgeFar)"
+                />
+                <path
+                  d="M620 460 L785 298 L890 335 L1035 198 L1155 268 L1285 170 L1440 245 L1440 460 Z"
+                  fill="url(#ridgeMid)"
+                />
+                <path
+                  d="M740 460 L895 340 L1020 368 L1165 256 L1290 318 L1440 242 L1440 460 Z"
+                  fill="url(#ridgeNear)"
+                />
+                <path
+                  d="M895 458 C 940 398, 995 372, 1052 332 C 1108 294, 1138 272, 1175 248 C 1222 218, 1270 194, 1320 178"
+                  fill="none"
+                  stroke="#dbeafe"
+                  strokeWidth="2.4"
+                  strokeDasharray="6 6"
+                  strokeLinecap="round"
+                  opacity="0.72"
+                />
+                <circle cx="1175" cy="248" r="5" fill="#ffffff" />
+                <circle cx="1175" cy="248" r="12" fill="#ffffff" fillOpacity="0.22" />
+              </svg>
+              <div className="luma-hero-mask pointer-events-none absolute inset-0" />
+
+              <div className="relative z-10 mx-auto max-w-[1040px] px-5 pt-10 pb-14 sm:pt-12 sm:pb-16">
+                {activeSection === "sessions" ? (
+                  <div className="max-w-[540px]">
+                    <div className="mb-3.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
+                      <Users className="h-5 w-5" />
+                    </div>
+                    <p className="text-[18px] font-medium tracking-[-0.02em] text-white/78">
+                      누구나 열고 함께 달리는
+                    </p>
+                    <h1 className="mt-0.5 text-[36px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[44px]">
+                      러닝 · 아웃도어 세션
+                    </h1>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
+                      <Clock className="h-4 w-4 text-white/75" />
+                      <span>{clockLabel}</span>
+                      <span className="text-white/40">·</span>
+                      <span>
+                        모집 중인 세션 {activeSessionCount}개 · 러닝 · 트레일러닝 · 하이킹 · 트래킹
+                      </span>
+                    </div>
+                    <p className="mt-3.5 text-[14.5px] leading-[1.6] text-white/90">
+                      한강 새벽 이지런부터 북한산·설악산 트레일러닝, 주말 일출 하이킹, 제주 숲길
+                      트래킹까지 직접 세션을 만들고 참여자를 모아보세요.
+                    </p>
+                    <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenCreateMeetup()}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-[13.5px] font-bold text-[#131517] shadow-sm transition hover:bg-neutral-100 active:scale-95"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>새 세션 만들기</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="max-w-[540px]">
+                    <div className="mb-3.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
+                      <Mountain className="h-5 w-5" />
+                    </div>
+                    <p className="text-[18px] font-medium tracking-[-0.02em] text-white/78">
+                      {activeSection === "trail"
+                        ? "전국 산악 · 능선 · 울트라 트레일"
+                        : "전국 마라톤 · 하프 · 10K · 소규모 지역 대회"}
+                    </p>
+                    <h1 className="mt-0.5 text-[36px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[44px]">
+                      {activeSection === "trail" ? "트레일러닝 대회" : "로드러닝 대회"}
+                    </h1>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
+                      <Clock className="h-4 w-4 text-white/75" />
+                      <span>{clockLabel}</span>
+                      <span className="text-white/40">·</span>
+                      <span>
+                        공식 확정 {tabCounts.confirmed}개 (신청 가능 {tabCounts.open}개) · 발표 전
+                        예상 {tabCounts.predicted}개
+                      </span>
+                    </div>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setViewMode("map");
+                      }}
+                      className="mt-5 flex flex-wrap items-center gap-2"
+                    >
+                      <div className="relative flex-1 min-w-[210px] max-w-[300px]">
+                        <input
+                          type="text"
+                          value={filters.query}
+                          onChange={(e) =>
+                            setFilters((prev) => ({ ...prev, query: e.target.value }))
+                          }
+                          placeholder="대회명, 지역(제주·춘천·강원) 검색"
+                          className="w-full rounded-[10px] bg-white/22 px-3.5 py-2.5 text-[13.5px] font-medium text-white placeholder:text-white/70 backdrop-blur-xs ring-1 ring-white/15 transition focus:bg-white/28 focus:ring-white/40 focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="rounded-full bg-white px-5 py-2.5 text-[13.5px] font-bold text-[#131517] shadow-sm transition hover:bg-neutral-100 active:scale-95"
+                      >
+                        지도에서 찾기
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Luma 2-Column Editorial Content Body */}
+            <main className="mx-auto max-w-[1040px] px-5 py-9 sm:py-11">
+              {activeSection === "sessions" ? (
+                <CommunitySection
+                  events={communityEvents}
+                  loading={communityLoading}
+                  user={currentUser}
+                  selectedEventId={selectedMeetupId}
+                  onSelectEvent={handleSelectMeetup}
+                  onOpenCreate={() => handleOpenCreateMeetup()}
+                  onOpenAuth={(reason) => setAuthModalState({ open: true, reason })}
+                />
+              ) : isRaceSection && loading ? (
+                <div className="py-20 text-center text-sm font-medium text-[#7d828c]">
+                  국내 모든 대회 데이터를 불러오는 중...
                 </div>
-
-                <p className="text-[19px] font-medium tracking-[-0.02em] text-white/78 sm:text-[21px]">
-                  지금 대회가 열리는 곳
-                </p>
-                <h1 className="mt-0.5 text-[40px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[48px]">
-                  대한민국
-                </h1>
-
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
-                  <Clock className="h-4 w-4 text-white/75" />
-                  <span>{clockLabel}</span>
-                  <span className="text-white/40">·</span>
-                  <span>
-                    공식 확정 {tabCounts.confirmed}개 (신청 가능 {tabCounts.open}개) · 발표 전 예상{" "}
-                    {tabCounts.predicted}개
-                  </span>
+              ) : isRaceSection && error ? (
+                <div className="rounded-[14px] border border-rose-200 bg-rose-50 p-5 text-xs text-rose-700">
+                  데이터 로드 오류: {error}
                 </div>
-
-                <p className="mt-4 text-[14.5px] leading-[1.6] font-normal text-white/90">
-                  도심 풀코스 마라톤부터 전국 시·군·구 소규모 지역 대회, 한라산·설악산·영남알프스
-                  트레일러닝까지 매일 자동으로 업데이트합니다.
-                </p>
-
-                {/* Luma Exact Frosted Input + Crisp White Pill CTA */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setViewMode("map");
-                  }}
-                  className="mt-6 flex flex-wrap items-center gap-2"
-                >
-                  <div className="relative flex-1 min-w-[210px] max-w-[300px]">
-                    <input
-                      type="text"
-                      value={filters.query}
-                      onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
-                      placeholder="대회명, 지역(제주·춘천·강원) 검색"
-                      className="w-full rounded-[10px] bg-white/22 px-3.5 py-2.5 text-[13.5px] font-medium text-white placeholder:text-white/70 backdrop-blur-xs ring-1 ring-white/15 transition focus:bg-white/28 focus:ring-white/40 focus:outline-none"
+              ) : (
+                <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
+                  {/* Left Main Column: Luma Vertical Dashed Timeline */}
+                  <div className="min-w-0 flex-1">
+                    <LumaTimeline
+                      races={filteredRaces}
+                      tabCounts={tabCounts}
+                      selectedRaceId={selectedRaceId}
+                      bookmarkedIds={bookmarkedIds}
+                      onToggleBookmark={handleToggleBookmark}
+                      onSelectRace={handleSelectRace}
+                      onHoverRace={setHoveredRaceId}
+                      filters={filters}
+                      onFiltersChange={handleFiltersChange}
+                      hasActiveFilters={hasActiveFilters}
+                      onResetFilters={handleResetFilters}
+                      userLocation={userLocation}
+                      onlyBookmarks={onlyBookmarks}
+                      onToggleOnlyBookmarks={() => setOnlyBookmarks((v) => !v)}
+                      onOpenReportModal={() => setReportModalState({ open: true, race: null })}
+                      onOpenFullMap={() => setViewMode("map")}
                     />
                   </div>
-                  <button
-                    type="submit"
-                    className="rounded-full bg-white px-5 py-2.5 text-[13.5px] font-bold text-[#131517] shadow-sm transition hover:bg-neutral-100 active:scale-95"
-                  >
-                    지도에서 찾기
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <div className="max-w-[540px]">
-                <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
-                  <Users className="h-5 w-5" />
-                </div>
-
-                <p className="text-[19px] font-medium tracking-[-0.02em] text-white/78 sm:text-[21px]">
-                  누구나 열고 함께 달리는
-                </p>
-                <h1 className="mt-0.5 text-[38px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[46px]">
-                  러닝 · 아웃도어 모임
-                </h1>
-
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
-                  <Clock className="h-4 w-4 text-white/75" />
-                  <span>{clockLabel}</span>
-                  <span className="text-white/40">·</span>
-                  <span>
-                    모집 중인 모임{" "}
-                    {communityEvents.filter((e) => e.status !== "cancelled").length}개 · 러닝 ·
-                    트레일러닝 · 하이킹 · 트래킹
-                  </span>
-                </div>
-
-                <p className="mt-4 text-[14.5px] leading-[1.6] font-normal text-white/90">
-                  한강 새벽 이지런부터 북한산·설악산 트레일러닝, 주말 일출 하이킹, 제주 숲길
-                  트래킹까지 직접 모임을 만들고 참여자를 모아보세요.
-                </p>
-
-                <div className="mt-6 flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleOpenCreateMeetup}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-[13.5px] font-bold text-[#131517] shadow-sm transition hover:bg-neutral-100 active:scale-95"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>새 모임 만들기</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection("races")}
-                    className="rounded-full bg-white/18 px-4 py-2.5 text-[13px] font-semibold text-white backdrop-blur-xs transition hover:bg-white/28"
-                  >
-                    공식 대회 일정 보기 →
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Luma 2-Column Editorial Content Body */}
-        <main className="mx-auto max-w-[1040px] px-5 py-9 sm:py-11">
-          {activeSection === "community" ? (
-            <CommunitySection
-              events={communityEvents}
-              loading={communityLoading}
-              user={currentUser}
-              selectedEventId={selectedMeetupId}
-              onSelectEvent={handleSelectMeetup}
-              onOpenCreate={handleOpenCreateMeetup}
-              onOpenAuth={(reason) => setAuthModalState({ open: true, reason })}
-            />
-          ) : loading ? (
-            <div className="py-20 text-center text-sm font-medium text-[#7d828c]">
-              국내 모든 대회 데이터를 불러오는 중...
-            </div>
-          ) : error ? (
-            <div className="rounded-[14px] border border-rose-200 bg-rose-50 p-5 text-xs text-rose-700">
-              데이터 로드 오류: {error}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-10 lg:flex-row lg:items-start">
-              {/* Left Main Column: Luma Vertical Dashed Timeline */}
-              <div className="min-w-0 flex-1">
-                <LumaTimeline
-                  races={filteredRaces}
-                  tabCounts={tabCounts}
-                  selectedRaceId={selectedRaceId}
-                  bookmarkedIds={bookmarkedIds}
-                  onToggleBookmark={handleToggleBookmark}
-                  onSelectRace={handleSelectRace}
-                  onHoverRace={setHoveredRaceId}
-                  filters={filters}
-                  onFiltersChange={handleFiltersChange}
-                  hasActiveFilters={hasActiveFilters}
-                  onResetFilters={handleResetFilters}
-                  userLocation={userLocation}
-                  onlyBookmarks={onlyBookmarks}
-                  onToggleOnlyBookmarks={() => setOnlyBookmarks((v) => !v)}
-                  onOpenReportModal={() => setReportModalState({ open: true, race: null })}
-                  onOpenFullMap={() => setViewMode("map")}
-                />
-              </div>
 
               {/* Right Sticky Sidebar (Luma Exact Profile + Interactive Map Card!) */}
               <aside className="w-full shrink-0 space-y-5 lg:sticky lg:top-6 lg:w-[320px]">
@@ -936,8 +1006,10 @@ export const App: React.FC = () => {
                 </div>
               </aside>
             </div>
-          )}
-        </main>
+              )}
+            </main>
+          </>
+        )}
 
         {/* Luma Signature Slide-Over Event Detail Sheet */}
         {selectedRace && (
@@ -986,20 +1058,24 @@ export const App: React.FC = () => {
         <CreateEventModal
           open={createModalOpen}
           user={currentUser}
+          initialPreset={createPreset}
           onRequireLogin={() =>
             setAuthModalState({
               open: true,
-              reason: "모임을 개설하려면 Google 또는 이메일로 로그인해 주세요.",
+              reason: "세션을 개설하려면 Google 또는 이메일로 로그인해 주세요.",
             })
           }
-          onClose={() => setCreateModalOpen(false)}
+          onClose={() => {
+            setCreateModalOpen(false);
+            setCreatePreset(null);
+          }}
           onCreated={(created) => {
             setCommunityEvents((prev) =>
               [...prev.filter((e) => e.id !== created.id), created].sort((a, b) =>
                 a.start_at.localeCompare(b.start_at)
               )
             );
-            setActiveSection("community");
+            setActiveSection("sessions");
             handleSelectMeetup(created);
           }}
         />
