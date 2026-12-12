@@ -33,7 +33,7 @@
 ## 3. 현재 앱 구조 & 유지해야 할 핵심 원칙
 - **디자인 철학 (Luma 미니멀 스타일 유지)**:
   - 메인 대시보드(`web/src/components/DashboardHome.tsx`) 상단 바에는 통합 내비게이션 탭을 두지 않음 (`runmap✦` + 시계 + `로그인`만 유지).
-  - 대시보드 본문은 **플로팅 포스터 히어로 → 추천 세션 → 카테고리별 탐색(2x2: 세션 / 로드러닝 대회 / 트레일러닝 대회 / 하이킹 · 트래킹)** 구성 유지 (`MAIN` 문구 미사용).
+  - 대시보드 본문은 **플로팅 포스터 히어로 → 추천 세션 → 카테고리별 탐색(2x2: 나의 아웃도어 지도 / 로드러닝 대회 / 트레일러닝 대회 / 하이킹 · 트래킹)** 구성 유지 (`MAIN` 문구 미사용).
   - 모든 지도는 **애플 스타일 한국어 벡터 지도(OpenFreeMap `bright`, 일반 모드 고정)** (`maplibre-gl@5.3.0`).
 - **4대 핵심 기능 모듈**:
   1. **실시간 커뮤니티 세션 (`web/src/components/community/`)**:
@@ -45,9 +45,8 @@
   3. **하이킹 · 트래킹 허브 (`web/src/components/hiking/`)**:
      - 산림청 **100대 명산 100곳 전체** + 둘레길 6곳 = 총 **106개 코스** (`web/src/data/hikingTrailsData.json`, `hikingTrails.ts`).
      - 외부 네이버 지도 이탈 없이 **앱 내 경사도 컬러 GPX 지도 + 고도표 실시간 연동 + 구간별 권장 코스 상세 타임라인 + 전체화면 GPX 탐색기 + Open-Meteo 실시간 산행 기상 + 원클릭 하이킹 세션 개설** 유지.
-  4. **아웃도어 로그북 SNS (`web/src/components/social/`, `web/src/services/socialService.ts`)**:
-     - Supabase 테이블(`outdoor_logs`, `log_likes`, `log_comments`, `user_follows`) + Storage 버킷(`outdoor-photos`, 브라우저 Canvas WebP 자동 압축 업로드).
-     - 날짜별 사진 캘린더 + Luma 세로 타임라인 + **과거·현재 마라톤/트레일 대회(`race-catalog.json` 1,297개 + 직접 입력) & 100대 명산 통합 족적 지도 & 스탬프 보드**.
-     - 공개 프로필(`?user=<id>`), 세션 상세 내 호스트 신뢰 카드 & 세션 후기 자동 묶음, 응원/댓글/팔로우, 인스타 1:1 & 9:16 공유 카드 PNG 저장.
+  4. **나의 아웃도어 지도 (`web/src/components/social/MyOutdoorMapHub.tsx`, `FootprintMap.tsx`)**:
+     - 로드러닝 대회의 Luma 2컬럼 UI(스틸블루 히어로 + 좌측 날짜 타임라인/달력 + 우측 320px 스티키 프로필·4칸 스탯·인터랙티브 족적 지도)를 그대로 흡수한 단순·직관적 개인 아웃도어 기록 아카이브.
+     - Supabase `outdoor_logs` + Storage `outdoor-photos`(브라우저 WebP 자동 압축 업로드) + 현재·과거 마라톤/트레일 대회(`race-catalog.json` 1,297개 + 직접 입력) & 100대 명산 스탬프 + 세션 상세 호스트 신뢰 프로필 연결 + 인스타 공유 카드 PNG.
   5. **무비용($0/월) 원칙**:
      - GitHub Pages + GitHub Actions + Supabase Free + OpenFreeMap + Open-Meteo 구조 유지.

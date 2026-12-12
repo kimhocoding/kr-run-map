@@ -256,7 +256,7 @@ export async function renderOutdoorShareCard(
   ctx.font = `600 22px ${fontFamily}`;
   ctx.fillStyle = "rgba(255,255,255,0.58)";
   ctx.fillText(
-    "RUNMAP KOREA · OUTDOOR LOGBOOK",
+    "RUNMAP KOREA · MY OUTDOOR MAP",
     padX,
     height - Math.max(30, bottomMargin - 46)
   );

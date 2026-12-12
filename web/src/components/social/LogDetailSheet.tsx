@@ -2,19 +2,14 @@ import React, { useState } from "react";
 import {
   Calendar,
   Globe,
-  Heart,
   Instagram,
   Lock,
   MapPin,
   Medal,
-  MessageCircle,
   Mountain,
-  Send,
   Trash2,
   TrendingUp,
   User,
-  UserCheck,
-  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -26,13 +21,8 @@ import { EventPoster } from "../community/EventPoster";
 interface LogDetailSheetProps {
   log: OutdoorLog;
   currentUser: UserProfile | null;
-  isFollowingAuthor: boolean;
   onClose: () => void;
   onSelectUser: (userId: string) => void;
-  onToggleLike: (log: OutdoorLog) => Promise<void>;
-  onAddComment: (log: OutdoorLog, body: string) => Promise<void>;
-  onDeleteComment: (commentId: string) => Promise<void>;
-  onToggleFollow: (targetUserId: string) => Promise<void>;
   onToggleVisibility: (log: OutdoorLog) => Promise<void>;
   onDeleteLog: (log: OutdoorLog) => Promise<void>;
   onOpenShareCard: (log: OutdoorLog) => void;
@@ -43,13 +33,8 @@ interface LogDetailSheetProps {
 export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
   log,
   currentUser,
-  isFollowingAuthor,
   onClose,
   onSelectUser,
-  onToggleLike,
-  onAddComment,
-  onDeleteComment,
-  onToggleFollow,
   onToggleVisibility,
   onDeleteLog,
   onOpenShareCard,
@@ -57,32 +42,17 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
   onOpenLinkedEvent,
 }) => {
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
-  const [commentText, setCommentText] = useState("");
-  const [busyComment, setBusyComment] = useState(false);
 
   const actMeta = ACTIVITY_META[log.activity_type];
   const kindMeta = ENTRY_KIND_META[log.entry_kind];
   const isOwner = Boolean(currentUser && currentUser.id === log.user_id);
-  const liked = Boolean(currentUser && log.likes_user_ids.includes(currentUser.id));
   const linkedTrail = log.linked_trail_id
     ? HIKING_TRAILS.find((t) => t.id === log.linked_trail_id)
     : null;
 
-  const handleSubmitComment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!commentText.trim()) return;
-    setBusyComment(true);
-    try {
-      await onAddComment(log, commentText);
-      setCommentText("");
-    } finally {
-      setBusyComment(false);
-    }
-  };
-
   return (
     <div className="flex h-full flex-col bg-[#f7f8f9] text-[#131517]">
-      {/* Top Toolbar */}
+      {/* Clean Top Toolbar */}
       <div className="flex shrink-0 items-center justify-between border-b border-black/[0.07] bg-white px-4 py-3">
         <button
           type="button"
@@ -100,7 +70,7 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
             className="inline-flex h-7 items-center gap-1 rounded-[8px] bg-[#131517] px-2.5 text-xs font-bold text-white transition hover:bg-black"
           >
             <Instagram className="h-3.5 w-3.5" />
-            <span>인스타 카드</span>
+            <span>카드 저장</span>
           </button>
 
           {isOwner && (
@@ -140,63 +110,35 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
         </div>
       </div>
 
-      {/* Scrollable Body */}
+      {/* Scrollable Record Body */}
       <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
-        {/* Author Row */}
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => onSelectUser(log.user_id)}
-            className="group flex min-w-0 items-center gap-2.5 text-left"
-          >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#e6eaf0] text-xs font-bold text-[#3c4149] ring-1 ring-black/[0.08]">
-              {log.user?.avatar_url ? (
-                <img
-                  src={log.user.avatar_url}
-                  alt={log.user.display_name}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <User className="h-4.5 w-4.5" />
-              )}
+        {/* Author Chip */}
+        <button
+          type="button"
+          onClick={() => onSelectUser(log.user_id)}
+          className="group flex items-center gap-2.5 text-left"
+        >
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#e6eaf0] text-xs font-bold text-[#3c4149] ring-1 ring-black/[0.08]">
+            {log.user?.avatar_url ? (
+              <img
+                src={log.user.avatar_url}
+                alt={log.user.display_name}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <User className="h-4 w-4" />
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold text-[#131517] group-hover:underline">
+              {log.user?.display_name || "러너"}
             </div>
-            <div className="min-w-0">
-              <div className="truncate text-sm font-bold text-[#131517] group-hover:underline">
-                {log.user?.display_name || "러너"}
-              </div>
-              <div className="truncate text-[11.5px] text-[#7d828c]">
-                {log.user?.preferred_pace || log.user?.home_region || "프로필 보기"}
-              </div>
-            </div>
-          </button>
+            <div className="text-[11.5px] text-[#7d828c]">아웃도어 지도 보기</div>
+          </div>
+        </button>
 
-          {!isOwner && (
-            <button
-              type="button"
-              onClick={() => onToggleFollow(log.user_id)}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                isFollowingAuthor
-                  ? "bg-[#eceef1] text-[#3c4149] hover:bg-[#e2e5ea]"
-                  : "bg-[#131517] text-white hover:bg-black"
-              }`}
-            >
-              {isFollowingAuthor ? (
-                <>
-                  <UserCheck className="h-3.5 w-3.5" />
-                  <span>팔로잉</span>
-                </>
-              ) : (
-                <>
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>팔로우</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-
-        {/* Photo Gallery or Generated Poster */}
+        {/* Photos or Clean Poster */}
         {log.photos.length > 0 ? (
           <div className="space-y-2">
             <div className="overflow-hidden rounded-[16px] border border-black/[0.07] bg-[#131517]">
@@ -226,7 +168,7 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
             )}
           </div>
         ) : (
-          <div className="max-w-[260px]">
+          <div className="max-w-[240px]">
             <EventPoster
               activityType={log.activity_type}
               coverTheme={log.cover_theme}
@@ -238,7 +180,7 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
           </div>
         )}
 
-        {/* Badges + Title */}
+        {/* Badges + Title + Date/Place */}
         <div>
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
             <span
@@ -257,9 +199,11 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
               </span>
             )}
           </div>
+
           <h2 className="text-[20px] font-bold leading-snug tracking-[-0.02em] text-[#131517]">
             {log.title}
           </h2>
+
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-[#6b707a] tabular-nums">
             <span className="inline-flex items-center gap-1">
               <Calendar className="h-3.5 w-3.5 text-[#8a9099]" />
@@ -313,7 +257,7 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
           </div>
         )}
 
-        {/* Linked Race / Mountain / Session Pill */}
+        {/* Linked Race / Mountain / Session */}
         {(log.linked_race_name || linkedTrail || log.linked_event_id) && (
           <div className="flex flex-wrap gap-2">
             {log.linked_race_name && (
@@ -351,108 +295,6 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
             {log.memo}
           </div>
         )}
-
-        {/* Cheers (Like) & Comments */}
-        <div className="rounded-[14px] border border-black/[0.07] bg-white p-4 space-y-4">
-          <div className="flex items-center justify-between border-b border-black/[0.05] pb-3">
-            <button
-              type="button"
-              onClick={() => onToggleLike(log)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                liked
-                  ? "bg-rose-50 text-rose-600 ring-1 ring-rose-200"
-                  : "bg-[#f2f4f7] text-[#3c4149] hover:bg-[#e2e5ea]"
-              }`}
-            >
-              <Heart className={`h-3.5 w-3.5 ${liked ? "fill-rose-500 text-rose-500" : ""}`} />
-              <span>응원하기</span>
-              <span className="tabular-nums">{log.likes_user_ids.length}</span>
-            </button>
-
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#7d828c] tabular-nums">
-              <MessageCircle className="h-3.5 w-3.5" />
-              댓글 {log.comments.length}
-            </span>
-          </div>
-
-          {/* Comment List */}
-          <div className="space-y-3">
-            {log.comments.length === 0 ? (
-              <p className="text-center text-xs text-[#8a9099] py-2">
-                첫 번째 응원 댓글을 남겨보세요!
-              </p>
-            ) : (
-              log.comments.map((c) => {
-                const canDelete =
-                  currentUser && (currentUser.id === c.user_id || currentUser.id === log.user_id);
-                return (
-                  <div key={c.id} className="flex items-start gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onSelectUser(c.user_id)}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#eceef1] text-[10px] font-bold text-[#3c4149]"
-                    >
-                      {c.user?.avatar_url ? (
-                        <img src={c.user.avatar_url} alt="" className="h-full w-full object-cover" />
-                      ) : (
-                        (c.user?.display_name || "러").slice(0, 1)
-                      )}
-                    </button>
-                    <div className="min-w-0 flex-1 rounded-[11px] bg-[#f7f8f9] px-3 py-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onSelectUser(c.user_id)}
-                          className="text-xs font-bold text-[#131517] hover:underline"
-                        >
-                          {c.user?.display_name || "러너"}
-                        </button>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] text-[#9aa0a8] tabular-nums">
-                            {c.created_at.slice(5, 16).replace("T", " ")}
-                          </span>
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => onDeleteComment(c.id)}
-                              className="text-[#9aa0a8] hover:text-rose-600"
-                              aria-label="댓글 삭제"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <p className="mt-0.5 text-xs leading-relaxed text-[#3c4149]">{c.body}</p>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Add Comment Form */}
-          <form onSubmit={handleSubmitComment} className="flex items-center gap-2 pt-1">
-            <input
-              type="text"
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              maxLength={500}
-              placeholder={
-                currentUser ? "응원이나 궁금한 점을 남겨보세요..." : "로그인 후 댓글을 남길 수 있습니다."
-              }
-              className="flex-1 rounded-[10px] border border-black/[0.09] bg-[#f7f8f9] px-3 py-2 text-xs font-medium text-[#131517] focus:border-[#131517]/35 focus:bg-white focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={busyComment || !commentText.trim()}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-[#131517] text-white transition hover:bg-black disabled:opacity-40"
-              aria-label="댓글 등록"
-            >
-              <Send className="h-3.5 w-3.5" />
-            </button>
-          </form>
-        </div>
       </div>
     </div>
   );

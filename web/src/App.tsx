@@ -24,7 +24,7 @@ import type {
   SyncMeta,
 } from "./types/race";
 import type { CommunityEvent, UserProfile } from "./types/community";
-import type { FollowRelation, LogPresetInput, OutdoorLog } from "./types/social";
+import type { LogPresetInput, OutdoorLog } from "./types/social";
 import {
   daysUntil,
   haversineKm,
@@ -39,14 +39,9 @@ import {
   signOutUser,
 } from "./services/communityService";
 import {
-  addLogComment,
-  deleteLogComment,
   deleteOutdoorLog,
-  listAllFollows,
   listOutdoorLogs,
   listPublicProfiles,
-  toggleLogLike,
-  toggleUserFollow,
   updateOutdoorLogVisibility,
 } from "./services/socialService";
 import { consumeOAuthErrorFromUrl } from "./lib/supabase";
@@ -60,8 +55,7 @@ import { CreateEventModal } from "./components/community/CreateEventModal";
 import { AuthModal } from "./components/community/AuthModal";
 import { DashboardHome, type SessionTemplatePreset } from "./components/DashboardHome";
 import { HikingHub } from "./components/hiking/HikingHub";
-import { OutdoorFeedHub } from "./components/social/OutdoorFeedHub";
-import { ProfileLogbook } from "./components/social/ProfileLogbook";
+import { MyOutdoorMapHub } from "./components/social/MyOutdoorMapHub";
 import { CreateLogModal } from "./components/social/CreateLogModal";
 import { LogDetailSheet } from "./components/social/LogDetailSheet";
 import { ShareCardModal } from "./components/social/ShareCardModal";
@@ -85,7 +79,7 @@ const DEFAULT_FILTERS: FilterState = {
 
 const BOOKMARK_STORAGE_KEY = "kr-run-map:bookmarks:v1";
 type AppViewMode = "discover" | "map";
-type AppSection = "dashboard" | "sessions" | "road" | "trail" | "hiking" | "feed" | "profile";
+type AppSection = "dashboard" | "sessions" | "road" | "trail" | "hiking" | "my_map";
 type MobileSheetSnap = "peek" | "half" | "full";
 
 function loadBookmarks(): Set<string> {
@@ -128,10 +122,9 @@ export const App: React.FC = () => {
     open: false,
   });
 
-  // Outdoor Social Logbook State (SNS Feed, Profiles, Follows, Share Card)
+  // My Outdoor Map (Date-based Outdoor Activity Journal & Footprint Map)
   const [outdoorLogs, setOutdoorLogs] = useState<OutdoorLog[]>([]);
   const [publicProfiles, setPublicProfiles] = useState<UserProfile[]>([]);
-  const [follows, setFollows] = useState<FollowRelation[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
   const [createLogOpen, setCreateLogOpen] = useState(false);
@@ -209,16 +202,14 @@ export const App: React.FC = () => {
   // 1b. Load Auth Profile & Community Events (+ handle ?meetup=<id> deep-link)
   const refreshCommunity = useCallback(async () => {
     try {
-      const [list, logs, profs, flws] = await Promise.all([
+      const [list, logs, profs] = await Promise.all([
         listCommunityEvents(),
         listOutdoorLogs().catch(() => [] as OutdoorLog[]),
         listPublicProfiles().catch(() => [] as UserProfile[]),
-        listAllFollows().catch(() => [] as FollowRelation[]),
       ]);
       setCommunityEvents(list);
       setOutdoorLogs(logs);
       setPublicProfiles(profs);
-      setFollows(flws);
     } catch {
       // ignore
     } finally {
@@ -237,22 +228,20 @@ export const App: React.FC = () => {
       listCommunityEvents(),
       listOutdoorLogs().catch(() => [] as OutdoorLog[]),
       listPublicProfiles().catch(() => [] as UserProfile[]),
-      listAllFollows().catch(() => [] as FollowRelation[]),
     ])
-      .then(([profile, events, logs, profs, flws]) => {
+      .then(([profile, events, logs, profs]) => {
         if (!mounted) return;
         setCurrentUser(profile);
         setCommunityEvents(events);
         setOutdoorLogs(logs);
         setPublicProfiles(profs);
-        setFollows(flws);
         const sp = new URLSearchParams(window.location.search);
         const meetupParam = sp.get("meetup");
         const trailParam = sp.get("trail");
         const userParam = sp.get("user");
         if (userParam) {
           setActiveProfileId(userParam);
-          setActiveSection("profile");
+          setActiveSection("my_map");
         } else if (meetupParam && events.some((e) => e.id === meetupParam)) {
           setActiveSection("sessions");
           setSelectedMeetupId(meetupParam);
@@ -295,7 +284,7 @@ export const App: React.FC = () => {
     setSelectedLogId(null);
     setViewMode("discover");
     setActiveProfileId(userId);
-    setActiveSection("profile");
+    setActiveSection("my_map");
     const url = new URL(window.location.href);
     url.searchParams.delete("race");
     url.searchParams.delete("meetup");
@@ -305,16 +294,22 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  const handleOpenMyLogbook = useCallback(() => {
-    if (!currentUser) {
-      setAuthModalState({
-        open: true,
-        reason: "내 아웃도어 캘린더와 족적 지도를 열려면 먼저 로그인해 주세요.",
-      });
-      return;
-    }
-    handleOpenProfile(currentUser.id);
-  }, [currentUser, handleOpenProfile]);
+  const handleOpenMyOutdoorMap = useCallback(() => {
+    setSelectedRaceId(null);
+    setSelectedMeetupId(null);
+    setSelectedLogId(null);
+    setViewMode("discover");
+    setActiveProfileId(currentUser?.id ?? null);
+    setActiveSection("my_map");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("race");
+    url.searchParams.delete("meetup");
+    url.searchParams.delete("trail");
+    if (currentUser?.id) url.searchParams.set("user", currentUser.id);
+    else url.searchParams.delete("user");
+    window.history.replaceState({}, "", url.toString());
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [currentUser]);
 
   const handleOpenCreateLog = useCallback(
     (preset?: LogPresetInput) => {
@@ -322,107 +317,13 @@ export const App: React.FC = () => {
       if (!currentUser) {
         setAuthModalState({
           open: true,
-          reason: "아웃도어 추억과 완주 기록을 저장하려면 먼저 로그인해 주세요.",
+          reason: "나의 아웃도어 지도에 기록을 남기려면 먼저 로그인해 주세요.",
         });
         return;
       }
       setCreateLogOpen(true);
     },
     [currentUser]
-  );
-
-  const handleToggleLogLike = useCallback(
-    async (log: OutdoorLog) => {
-      if (!currentUser) {
-        setAuthModalState({
-          open: true,
-          reason: "기록에 응원(좋아요)을 남기려면 로그인해 주세요.",
-        });
-        return;
-      }
-      const liked = log.likes_user_ids.includes(currentUser.id);
-      // Optimistic update
-      setOutdoorLogs((prev) =>
-        prev.map((item) => {
-          if (item.id !== log.id) return item;
-          const set = new Set(item.likes_user_ids);
-          if (liked) set.delete(currentUser.id);
-          else set.add(currentUser.id);
-          return { ...item, likes_user_ids: Array.from(set) };
-        })
-      );
-      try {
-        await toggleLogLike(log.id, currentUser, liked);
-      } catch {
-        refreshCommunity();
-      }
-    },
-    [currentUser, refreshCommunity]
-  );
-
-  const handleAddLogComment = useCallback(
-    async (log: OutdoorLog, body: string) => {
-      if (!currentUser) {
-        setAuthModalState({
-          open: true,
-          reason: "댓글을 남기려면 로그인해 주세요.",
-        });
-        return;
-      }
-      const created = await addLogComment(log.id, currentUser, body);
-      setOutdoorLogs((prev) =>
-        prev.map((item) =>
-          item.id === log.id ? { ...item, comments: [...item.comments, created] } : item
-        )
-      );
-    },
-    [currentUser]
-  );
-
-  const handleDeleteLogComment = useCallback(async (commentId: string) => {
-    await deleteLogComment(commentId);
-    setOutdoorLogs((prev) =>
-      prev.map((item) => ({
-        ...item,
-        comments: item.comments.filter((c) => c.id !== commentId),
-      }))
-    );
-  }, []);
-
-  const handleToggleFollow = useCallback(
-    async (targetUserId: string) => {
-      if (!currentUser) {
-        setAuthModalState({
-          open: true,
-          reason: "러너·호스트를 팔로우하려면 로그인해 주세요.",
-        });
-        return;
-      }
-      if (currentUser.id === targetUserId) return;
-      const already = follows.some(
-        (f) => f.follower_id === currentUser.id && f.following_id === targetUserId
-      );
-      setFollows((prev) =>
-        already
-          ? prev.filter(
-              (f) => !(f.follower_id === currentUser.id && f.following_id === targetUserId)
-            )
-          : [
-              ...prev,
-              {
-                follower_id: currentUser.id,
-                following_id: targetUserId,
-                created_at: new Date().toISOString(),
-              },
-            ]
-      );
-      try {
-        await toggleUserFollow(currentUser.id, targetUserId, already);
-      } catch {
-        refreshCommunity();
-      }
-    },
-    [currentUser, follows, refreshCommunity]
   );
 
   const handleToggleLogVisibility = useCallback(
@@ -489,7 +390,7 @@ export const App: React.FC = () => {
       setSelectedRaceId(null);
       setSelectedMeetupId(null);
       setSelectedLogId(null);
-      if (section !== "profile") {
+      if (section !== "my_map") {
         const url = new URL(window.location.href);
         if (url.searchParams.has("user")) {
           url.searchParams.delete("user");
@@ -773,8 +674,7 @@ export const App: React.FC = () => {
   if (viewMode === "discover") {
     const activeSessionCount = communityEvents.filter((e) => e.status !== "cancelled").length;
     const isRaceSection = activeSection === "road" || activeSection === "trail";
-    const isDarkHeader =
-      activeSection !== "dashboard" && activeSection !== "profile";
+    const isDarkHeader = activeSection !== "dashboard";
     const isSharedHeroSection =
       activeSection === "sessions" || activeSection === "road" || activeSection === "trail";
 
@@ -853,8 +753,8 @@ export const App: React.FC = () => {
                 >
                   <button
                     type="button"
-                    onClick={handleOpenMyLogbook}
-                    title="내 아웃도어 로그북 · 캘린더 열기"
+                    onClick={handleOpenMyOutdoorMap}
+                    title="나의 아웃도어 지도 열기"
                     className="inline-flex items-center gap-1.5 hover:opacity-80"
                   >
                     {currentUser.avatar_url ? (
@@ -895,63 +795,40 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* SECTION 1: MAIN DASHBOARD (Pure Luma Home: Hero + 추천 세션 + 카테고리 허브 + 아웃도어 로그북) */}
+        {/* SECTION 1: MAIN DASHBOARD (Pure Luma Home: Hero + 추천 세션 + 2x2 카테고리 허브) */}
         {activeSection === "dashboard" && (
           <DashboardHome
             events={communityEvents}
             races={races}
             outdoorLogs={outdoorLogs}
+            currentUser={currentUser}
             onNavigateSessions={() => handleNavigateSection("sessions")}
+            onNavigateMyOutdoorMap={handleOpenMyOutdoorMap}
             onNavigateRoadRaces={() => handleNavigateSection("road")}
             onNavigateTrailRaces={() => handleNavigateSection("trail")}
             onNavigateHiking={() => handleNavigateSection("hiking")}
-            onNavigateFeed={() => handleNavigateSection("feed")}
-            onOpenMyLogbook={handleOpenMyLogbook}
             onSelectSession={handleSelectMeetup}
-            onSelectLog={(log) => setSelectedLogId(log.id)}
             onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
-            onOpenCreateLog={(preset) => handleOpenCreateLog(preset)}
           />
         )}
 
-        {/* SECTION 1b: OUTDOOR SOCIAL FEED HUB */}
-        {activeSection === "feed" && (
-          <OutdoorFeedHub
+        {/* SECTION 1b: MY OUTDOOR MAP (Road-Race Luma UI: Hero + Timeline/Calendar + Footprint Map Sidebar) */}
+        {activeSection === "my_map" && (
+          <MyOutdoorMapHub
             clockLabel={clockLabel}
-            logs={outdoorLogs}
-            events={communityEvents}
-            profiles={publicProfiles}
-            follows={follows}
-            currentUser={currentUser}
-            onSelectLog={(log) => setSelectedLogId(log.id)}
-            onSelectUser={handleOpenProfile}
-            onOpenCreateLog={(preset) => handleOpenCreateLog(preset)}
-            onOpenMyLogbook={handleOpenMyLogbook}
-            onToggleLike={handleToggleLogLike}
-            onToggleFollow={handleToggleFollow}
-            onOpenShareCard={(log) => setShareCardLog(log)}
-          />
-        )}
-
-        {/* SECTION 1c: PUBLIC PROFILE & DATE-BASED LOGBOOK (Calendar + Footprint Map + Stamps) */}
-        {activeSection === "profile" && activeProfile && (
-          <ProfileLogbook
             profile={activeProfile}
             currentUser={currentUser}
             allLogs={outdoorLogs}
             allEvents={communityEvents}
-            follows={follows}
             onOpenCreateLog={(preset) => handleOpenCreateLog(preset)}
             onSelectLog={(log) => setSelectedLogId(log.id)}
             onSelectEvent={(ev) => {
               setActiveSection("sessions");
               handleSelectMeetup(ev);
             }}
-            onToggleLike={handleToggleLogLike}
-            onToggleFollow={handleToggleFollow}
             onOpenEditProfile={() => setProfileEditOpen(true)}
-            onOpenShareCard={(log) => setShareCardLog(log)}
-            onBackToFeed={() => handleNavigateSection("feed")}
+            onOpenLogin={() => setAuthModalState({ open: true })}
+            onBackToMyMap={handleOpenMyOutdoorMap}
           />
         )}
 
@@ -1366,18 +1243,8 @@ export const App: React.FC = () => {
               <LogDetailSheet
                 log={selectedLog}
                 currentUser={currentUser}
-                isFollowingAuthor={Boolean(
-                  currentUser &&
-                    follows.some(
-                      (f) => f.follower_id === currentUser.id && f.following_id === selectedLog.user_id
-                    )
-                )}
                 onClose={() => setSelectedLogId(null)}
                 onSelectUser={handleOpenProfile}
-                onToggleLike={handleToggleLogLike}
-                onAddComment={handleAddLogComment}
-                onDeleteComment={handleDeleteLogComment}
-                onToggleFollow={handleToggleFollow}
                 onToggleVisibility={handleToggleLogVisibility}
                 onDeleteLog={handleDeleteLog}
                 onOpenShareCard={(l) => setShareCardLog(l)}
