@@ -331,7 +331,7 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
     geoLogs.forEach((log) => {
       const isActive = log.id === activePinId;
       const el = document.createElement("div");
-      el.style.zIndex = isActive ? "950" : "10";
+      el.style.zIndex = isActive ? "30" : "5";
       el.innerHTML = buildPhotoPinHtml(log, isActive);
 
       el.addEventListener("click", (e) => {
@@ -367,7 +367,7 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
   useEffect(() => {
     markersRef.current.forEach(({ el, log }, id) => {
       const active = id === activePinId;
-      el.style.zIndex = active ? "950" : "10";
+      el.style.zIndex = active ? "30" : "5";
       el.innerHTML = buildPhotoPinHtml(log, active);
     });
   }, [activePinId]);
@@ -421,11 +421,11 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
   };
 
   return (
-    <div className={`relative overflow-hidden bg-[#f6f4ef] ${className}`}>
+    <div className={`relative isolate z-0 overflow-hidden bg-[#f6f4ef] ${className}`}>
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Bottom-Right Minimal Floating Controls (Matches Option 2) */}
-      <div className="pointer-events-auto absolute right-4 bottom-7 z-[400] flex flex-col gap-2">
+      <div className="pointer-events-auto absolute right-4 bottom-7 z-50 flex flex-col gap-2">
         {geoLogs.length >= 2 && (
           <button
             type="button"

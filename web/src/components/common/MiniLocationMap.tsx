@@ -124,7 +124,7 @@ export const MiniLocationMap: React.FC<MiniLocationMapProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`overflow-hidden bg-[#f6f4ef] ${interactive && onPickLatLng ? "cursor-crosshair" : ""} ${className}`}
+      className={`isolate z-0 overflow-hidden bg-[#f6f4ef] ${interactive && onPickLatLng ? "cursor-crosshair" : ""} ${className}`}
     />
   );
 };
