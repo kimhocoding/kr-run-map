@@ -514,7 +514,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
 
         {/* 2. Scrollable WYSIWYG Postcard Canvas */}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6">
-          {/* TOP 16:9 PHOTO HERO + BOTTOM-RIGHT INSET MINI-MAP */}
+          {/* TOP PHOTO HERO (Adaptive Uncropped Frame) + BOTTOM-RIGHT INSET MINI-MAP */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -522,23 +522,33 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
             }}
             onDragLeave={() => setIsDraggingFile(false)}
             onDrop={handleDropFiles}
-            className={`relative aspect-[16/9] w-full overflow-hidden rounded-[18px] transition ${
+            className={`relative w-full overflow-hidden rounded-[18px] transition ${
+              activePhoto ? "flex min-h-[260px] max-h-[380px] items-center justify-center bg-[#181a1f]" : "aspect-[16/9]"
+            } ${
               isDraggingFile ? "ring-2 ring-[#4f46e5] ring-offset-2" : "ring-1 ring-black/[0.07]"
             }`}
             style={!activePhoto ? { background: themeObj.bg } : undefined}
           >
             {activePhoto ? (
               <>
+                {/* Soft ambient blurred backdrop so portrait/square photos never have harsh bars or cropping */}
+                <img
+                  src={activePhoto}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-2xl saturate-125"
+                />
+                {/* 100% uncropped natural-aspect uploaded photo */}
                 <img
                   src={activePhoto}
                   alt="업로드된 추억 사진"
-                  className="h-full w-full object-cover"
+                  className="relative z-[1] max-h-[380px] w-full object-contain"
                 />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/50 via-black/15 to-transparent" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-20 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
 
                 {/* Top-Left Multi-Photo Switcher Strip */}
                 {photos.length > 0 && (
-                  <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                  <div className="absolute top-3 left-3 z-[3] flex items-center gap-1.5">
                     {photos.map((url, idx) => (
                       <div
                         key={`${url}-${idx}`}
@@ -572,7 +582,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploadingPhoto || photos.length >= 4}
-                  className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[12px] font-bold text-white backdrop-blur-md transition hover:bg-black/75 disabled:opacity-60"
+                  className="absolute bottom-3 left-3 z-[3] inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[12px] font-bold text-white backdrop-blur-md transition hover:bg-black/75 disabled:opacity-60"
                 >
                   {uploadingPhoto ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -634,7 +644,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
               type="button"
               onClick={() => togglePanel("location")}
               title="클릭하여 위치 수정"
-              className="group absolute right-3 bottom-3 hidden h-[112px] w-[178px] overflow-hidden rounded-[14px] border-2 border-white bg-[#f6f4ef] shadow-[0_8px_24px_rgba(19,21,23,0.28)] transition hover:scale-[1.02] sm:block"
+              className="group absolute right-3 bottom-3 z-[3] hidden h-[112px] w-[178px] overflow-hidden rounded-[14px] border-2 border-white bg-[#f6f4ef] shadow-[0_8px_24px_rgba(19,21,23,0.28)] transition hover:scale-[1.02] sm:block"
             >
               <MiniLocationMap
                 lat={lat}

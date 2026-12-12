@@ -1,6 +1,7 @@
 /**
  * Client-side Canvas image compressor for $0/month Supabase Free Storage efficiency.
- * Resizes images to fit maxDim (default 1280px) and encodes as WebP (~120-180KB/photo).
+ * Preserves exact EXIF orientation & natural aspect ratio, resizes to fit maxDim (default 1280px),
+ * and encodes as WebP (~120-180KB/photo).
  */
 
 export interface CompressedImageResult {
@@ -35,19 +36,47 @@ export async function compressImageFile(
   const maxDim = options.maxDim ?? 1280;
   const quality = options.quality ?? 0.82;
 
-  const img = await loadImageFromFile(file);
-  const ratio = Math.min(1, maxDim / Math.max(img.width, img.height));
-  const width = Math.max(1, Math.round(img.width * ratio));
-  const height = Math.max(1, Math.round(img.height * ratio));
+  let source: CanvasImageSource;
+  let srcW: number;
+  let srcH: number;
+  let closeBitmap: (() => void) | null = null;
+
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      source = bitmap;
+      srcW = bitmap.width;
+      srcH = bitmap.height;
+      closeBitmap = () => bitmap.close();
+    } catch {
+      const img = await loadImageFromFile(file);
+      source = img;
+      srcW = img.naturalWidth || img.width;
+      srcH = img.naturalHeight || img.height;
+    }
+  } else {
+    const img = await loadImageFromFile(file);
+    source = img;
+    srcW = img.naturalWidth || img.width;
+    srcH = img.naturalHeight || img.height;
+  }
+
+  const ratio = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const width = Math.max(1, Math.round(srcW * ratio));
+  const height = Math.max(1, Math.round(srcH * ratio));
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("브라우저 Canvas를 초기화할 수 없습니다.");
+  if (!ctx) {
+    closeBitmap?.();
+    throw new Error("브라우저 Canvas를 초기화할 수 없습니다.");
+  }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, 0, 0, width, height);
+  ctx.drawImage(source, 0, 0, width, height);
+  closeBitmap?.();
 
   const tryEncode = (mime: string): Promise<Blob | null> =>
     new Promise((resolve) => canvas.toBlob((b) => resolve(b), mime, quality));

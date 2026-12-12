@@ -643,22 +643,28 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                                 : "ring-1 ring-black/[0.07] shadow-[0_1px_4px_rgba(19,21,23,0.03)] hover:ring-black/[0.2] hover:shadow-[0_6px_18px_rgba(19,21,23,0.06)]"
                             }`}
                           >
-                            {/* Top Wide 16:9 Photo Cover */}
+                            {/* Top Uncropped Photo Cover (Natural Aspect + Soft Ambient Backdrop) */}
                             {photoUrl ? (
-                              <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#eceef1]">
+                              <div className="relative flex max-h-[420px] min-h-[210px] w-full items-center justify-center overflow-hidden bg-[#eceef1]">
+                                <img
+                                  src={photoUrl}
+                                  alt=""
+                                  aria-hidden="true"
+                                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-2xl saturate-125"
+                                />
                                 <img
                                   src={photoUrl}
                                   alt={log.title}
                                   loading="lazy"
-                                  className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                                  className="relative z-[1] max-h-[420px] w-full object-contain transition duration-300 group-hover:scale-[1.015]"
                                 />
                                 {log.photos.length > 1 && (
-                                  <span className="absolute right-2.5 bottom-2.5 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs tabular-nums">
+                                  <span className="absolute right-2.5 bottom-2.5 z-[2] rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs tabular-nums">
                                     사진 {log.photos.length}장
                                   </span>
                                 )}
                                 {log.visibility === "private" && (
-                                  <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 text-[10.5px] font-bold text-white backdrop-blur-xs">
+                                  <span className="absolute top-2.5 right-2.5 z-[2] inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 text-[10.5px] font-bold text-white backdrop-blur-xs">
                                     <Lock className="h-3 w-3" />
                                     나만 보기
                                   </span>
