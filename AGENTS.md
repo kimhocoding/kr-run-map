@@ -33,7 +33,7 @@
 ## 3. 현재 앱 구조 & 유지해야 할 핵심 원칙
 - **디자인 철학 (Luma 미니멀 스타일 유지)**:
   - 메인 대시보드(`web/src/components/DashboardHome.tsx`) 상단 바에는 통합 내비게이션 탭을 두지 않음 (`runmap✦` + 시계 + `로그인`만 유지).
-  - 대시보드 본문은 **플로팅 포스터 히어로 → 추천 세션 → 카테고리별 탐색(2x2: 나의 아웃도어 지도 / 로드러닝 대회 / 트레일러닝 대회 / 하이킹 · 트래킹)** 구성 유지 (`MAIN` 문구 미사용).
+  - 대시보드 본문은 **플로팅 포스터 히어로 → 추천 세션 → 카테고리별 탐색(상단 풀폭: 나의 아웃도어 지도 / 하단 2x2: 로드러닝 대회 · 트레일러닝 대회 · 하이킹 · 트래킹)** 구성 유지 (`MAIN` 문구 미사용).
   - 모든 지도는 **애플 스타일 한국어 벡터 지도(OpenFreeMap `bright`, 일반 모드 고정)** (`maplibre-gl@5.3.0`).
 - **4대 핵심 기능 모듈**:
   1. **실시간 커뮤니티 세션 (`web/src/components/community/`)**:
@@ -42,9 +42,10 @@
   2. **로드러닝 · 트레일러닝 대회 (`web/src/components/LumaTimeline.tsx`, `MapCanvas.tsx`)**:
      - 매일 04:00 KST 자동 스크래핑(`.github/workflows/daily-sync.yml`, `scraper/run_pipeline.py`).
      - `지금 신청 가능` 엄격 필터(`isStrictlyOpenNow`), 공식 확정 vs 예상 명확 구분, 마감/조기마감 대회 화면 유지(`includeClosed: true`), 도/광역시/권역 지역 필터, 겹치는 출발지 핀 선택 팝오버 유지.
-  3. **하이킹 · 트래킹 허브 (`web/src/components/hiking/`)**:
-     - 산림청 **100대 명산 100곳 전체** + 국내 대표 **종주 코스 48곳** + **둘레길·국가숲길·해안길·섬길 트래킹 73곳** = 총 **221개 코스** (`web/src/data/hikingTrailsData.json`, `hikingTrails.ts`).
-     - 외부 네이버 지도 이탈 없이 **앱 내 경사도 컬러 GPX 지도 + 고도표 실시간 연동 + 구간별 권장 코스 상세 타임라인 + 전체화면 GPX 탐색기 + Open-Meteo 실시간 산행 기상 + 원클릭 하이킹 세션 개설** 유지.
+  3. **하이킹 허브 & 트래킹 허브 분리 (`web/src/components/hiking/HikingHub.tsx` `mode="hiking" | "trekking"`)**:
+     - **하이킹 섹션**: 산림청 **100대 명산 100곳 전체** + 국내 대표 **종주 코스 48곳** = 총 **148개 코스** (`전체 / 100대 명산 / 종주 코스 / 초보 추천 / 찜한 코스`).
+     - **트래킹 섹션**: **둘레길·국가숲길·해안길·섬길 73곳** (`전체 / 숲길·국가숲길 / 해안·섬길 / 도심·역사둘레길 / 찜한 코스`).
+     - 전 코스 **221개**(`web/src/data/hikingTrailsData.json`, `hikingTrails.ts`) 공통으로 외부 지도 이탈 없이 **앱 내 경사도 컬러 GPX 지도 + 고도표 실시간 연동 + 구간별 권장 코스 상세 타임라인 + 전체화면 GPX 탐색기 + Open-Meteo 실시간 산행 기상 + 원클릭 세션 개설** 유지.
   4. **나의 아웃도어 지도 (`web/src/components/social/MyOutdoorMapHub.tsx`, `FootprintMap.tsx`)**:
      - 로드러닝 대회의 Luma 2컬럼 UI(스틸블루 히어로 + 좌측 날짜 타임라인/달력 + 우측 320px 스티키 프로필·4칸 스탯·인터랙티브 족적 지도)를 그대로 흡수한 단순·직관적 개인 아웃도어 기록 아카이브.
      - Supabase `outdoor_logs` + Storage `outdoor-photos`(브라우저 WebP 자동 압축 업로드) + 현재·과거 마라톤/트레일 대회(`race-catalog.json` 1,297개 + 직접 입력) & 100대 명산 스탬프 + 세션 상세 호스트 신뢰 프로필 연결 + 인스타 공유 카드 PNG.

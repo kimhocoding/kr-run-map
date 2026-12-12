@@ -55,6 +55,7 @@ import { CreateEventModal } from "./components/community/CreateEventModal";
 import { AuthModal } from "./components/community/AuthModal";
 import { DashboardHome, type SessionTemplatePreset } from "./components/DashboardHome";
 import { HikingHub } from "./components/hiking/HikingHub";
+import { HIKING_TRAILS } from "./data/hikingTrails";
 import { MyOutdoorMapHub } from "./components/social/MyOutdoorMapHub";
 import { CreateLogModal } from "./components/social/CreateLogModal";
 import { LogDetailSheet } from "./components/social/LogDetailSheet";
@@ -79,7 +80,7 @@ const DEFAULT_FILTERS: FilterState = {
 
 const BOOKMARK_STORAGE_KEY = "kr-run-map:bookmarks:v1";
 type AppViewMode = "discover" | "map";
-type AppSection = "dashboard" | "sessions" | "road" | "trail" | "hiking" | "my_map";
+type AppSection = "dashboard" | "sessions" | "road" | "trail" | "hiking" | "trekking" | "my_map";
 type MobileSheetSnap = "peek" | "half" | "full";
 
 function loadBookmarks(): Set<string> {
@@ -246,7 +247,8 @@ export const App: React.FC = () => {
           setActiveSection("sessions");
           setSelectedMeetupId(meetupParam);
         } else if (trailParam) {
-          setActiveSection("hiking");
+          const matchedTrail = HIKING_TRAILS.find((t) => t.id === trailParam);
+          setActiveSection(matchedTrail?.type === "trekking" ? "trekking" : "hiking");
         }
       })
       .finally(() => {
@@ -807,6 +809,7 @@ export const App: React.FC = () => {
             onNavigateRoadRaces={() => handleNavigateSection("road")}
             onNavigateTrailRaces={() => handleNavigateSection("trail")}
             onNavigateHiking={() => handleNavigateSection("hiking")}
+            onNavigateTrekking={() => handleNavigateSection("trekking")}
             onSelectSession={handleSelectMeetup}
             onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
           />
@@ -832,14 +835,34 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* SECTION 2: HIKING & TREKKING HUB (Full Korean 100대 명산 · 둘레길 Hub) */}
+        {/* SECTION 2a: HIKING HUB (100대 명산 · 국내 대표 종주) */}
         {activeSection === "hiking" && (
           <HikingHub
+            key="hiking"
+            mode="hiking"
             clockLabel={clockLabel}
             hikingSessions={communityEvents.filter(
-              (e) =>
-                e.status !== "cancelled" &&
-                (e.activity_type === "hiking" || e.activity_type === "trekking")
+              (e) => e.status !== "cancelled" && e.activity_type === "hiking"
+            )}
+            outdoorLogs={outdoorLogs}
+            onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
+            onSelectSession={(ev) => {
+              setActiveSection("sessions");
+              handleSelectMeetup(ev);
+            }}
+            onSelectLog={(log) => setSelectedLogId(log.id)}
+            onOpenCreateLog={(preset) => handleOpenCreateLog(preset)}
+          />
+        )}
+
+        {/* SECTION 2b: TREKKING HUB (국가숲길 · 코리아둘레길 · 올레 · 해안 · 섬길) */}
+        {activeSection === "trekking" && (
+          <HikingHub
+            key="trekking"
+            mode="trekking"
+            clockLabel={clockLabel}
+            hikingSessions={communityEvents.filter(
+              (e) => e.status !== "cancelled" && e.activity_type === "trekking"
             )}
             outdoorLogs={outdoorLogs}
             onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
@@ -1253,7 +1276,8 @@ export const App: React.FC = () => {
                   const url = new URL(window.location.href);
                   url.searchParams.set("trail", trailId);
                   window.history.replaceState({}, "", url.toString());
-                  setActiveSection("hiking");
+                  const matchedTrail = HIKING_TRAILS.find((t) => t.id === trailId);
+                  setActiveSection(matchedTrail?.type === "trekking" ? "trekking" : "hiking");
                 }}
                 onOpenLinkedEvent={(evId) => {
                   const ev = communityEvents.find((e) => e.id === evId);

@@ -6,6 +6,7 @@ import {
   Map as MapIcon,
   Mountain,
   Plus,
+  Trees,
 } from "lucide-react";
 import type { RaceEdition } from "../types/race";
 import {
@@ -16,7 +17,7 @@ import {
 } from "../types/community";
 import type { OutdoorLog } from "../types/social";
 import { isStrictlyOpenNow } from "../utils/raceUtils";
-import { HIKING_TRAILS, KFS_100_COUNT, TRAVERSE_COUNT, TREKKING_COUNT } from "../data/hikingTrails";
+import { KFS_100_COUNT, TRAVERSE_COUNT, TREKKING_COUNT } from "../data/hikingTrails";
 import { EventPoster } from "./community/EventPoster";
 
 export interface SessionTemplatePreset {
@@ -107,6 +108,7 @@ interface DashboardHomeProps {
   onNavigateRoadRaces: () => void;
   onNavigateTrailRaces: () => void;
   onNavigateHiking: () => void;
+  onNavigateTrekking: () => void;
   onSelectSession: (ev: CommunityEvent) => void;
   onOpenCreateSession: (template?: SessionTemplatePreset) => void;
 }
@@ -132,6 +134,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
   onNavigateRoadRaces,
   onNavigateTrailRaces,
   onNavigateHiking,
+  onNavigateTrekking,
   onSelectSession,
   onOpenCreateSession,
 }) => {
@@ -398,11 +401,11 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            {/* 1. 나의 아웃도어 지도 (Replaces Sessions slot in 2x2 hub) */}
+            {/* 1. 나의 아웃도어 지도 (Full-width featured bar above 2x2 outdoor categories) */}
             <button
               type="button"
               onClick={onNavigateMyOutdoorMap}
-              className="group flex items-center justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_10px_28px_rgba(19,21,23,0.07)]"
+              className="group flex items-center justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_10px_28px_rgba(19,21,23,0.07)] sm:col-span-2"
             >
               <div className="flex items-center gap-4 min-w-0">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-indigo-50 text-indigo-600">
@@ -460,7 +463,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
             </button>
 
-            {/* 4. 하이킹 · 트래킹 */}
+            {/* 4. 하이킹 (100대 명산 · 종주) */}
             <button
               type="button"
               onClick={onNavigateHiking}
@@ -471,9 +474,30 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                   <Compass className="h-5.5 w-5.5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[16px] font-bold text-[#131517]">하이킹 · 트래킹</div>
+                  <div className="text-[16px] font-bold text-[#131517]">하이킹</div>
                   <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
-                    명산 {KFS_100_COUNT} · 종주 {TRAVERSE_COUNT} · 트래킹 {TREKKING_COUNT} (총 {HIKING_TRAILS.length}개 GPX)
+                    100대 명산 {KFS_100_COUNT} · 국내 종주 {TRAVERSE_COUNT} (총{" "}
+                    {KFS_100_COUNT + TRAVERSE_COUNT}개 GPX)
+                  </div>
+                </div>
+              </div>
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
+            </button>
+
+            {/* 5. 트래킹 (둘레길 · 국가숲길 · 해안 · 섬길) */}
+            <button
+              type="button"
+              onClick={onNavigateTrekking}
+              className="group flex items-center justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_10px_28px_rgba(19,21,23,0.07)]"
+            >
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-teal-50 text-teal-700">
+                  <Trees className="h-5.5 w-5.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[16px] font-bold text-[#131517]">트래킹</div>
+                  <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
+                    국가숲길 · 둘레길 · 해안 · 섬길 총 {TREKKING_COUNT}개 GPX
                   </div>
                 </div>
               </div>

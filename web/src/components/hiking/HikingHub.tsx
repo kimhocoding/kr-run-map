@@ -4,6 +4,7 @@ import {
   Clock,
   Compass,
   Heart,
+  Landmark,
   Map as MapIcon,
   MapPin,
   Mountain,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   Trees,
   TrendingUp,
+  Waves,
   X,
 } from "lucide-react";
 import type { CommunityEvent } from "../../types/community";
@@ -34,7 +36,10 @@ import { EventPoster } from "../community/EventPoster";
 import { HikingMap } from "./HikingMap";
 import { HikingDetail } from "./HikingDetail";
 
+export type HikingHubMode = "hiking" | "trekking";
+
 interface HikingHubProps {
+  mode: HikingHubMode;
   clockLabel: string;
   hikingSessions: CommunityEvent[];
   outdoorLogs?: OutdoorLog[];
@@ -44,7 +49,15 @@ interface HikingHubProps {
   onOpenCreateLog?: (preset: LogPresetInput) => void;
 }
 
-type HikingTab = "all" | "mountain" | "traverse" | "trekking" | "beginner" | "bookmarks";
+type HikingTab =
+  | "all"
+  | "mountain"
+  | "traverse"
+  | "forest"
+  | "coastal"
+  | "heritage"
+  | "beginner"
+  | "bookmarks";
 type DurationBucket = "all" | "short" | "medium" | "long";
 type HikingSort =
   | "featured"
@@ -53,6 +66,25 @@ type HikingSort =
   | "distance_asc"
   | "elevation_asc"
   | "elevation_desc";
+
+function getTrekkingTheme(trail: HikingTrail): "forest" | "coastal" | "heritage" {
+  const hay = `${trail.id} ${trail.name} ${trail.badges.join(" ")}`;
+  if (
+    /서울둘레길|한양도성|남한산성|화성성곽|강화 나들길|안산 자락길|북한산 둘레길|경주 남산|문경새재|안동 하회|평화누리길|물소리길|봄내길|이응다리|무돌길|앞산 자락길/.test(
+      hay
+    )
+  ) {
+    return "heritage";
+  }
+  if (
+    /올레|해파랑|남파랑|서해랑|바다|해안|블루로드|호미반도|갈맷길|영도|비렁길|슬로길|사량도|우도|추자도|울릉도|무의도|고군산|대왕암|바래길|마실길|노을길|와온|섬길|섬 일주|해상|태안/.test(
+      hay
+    )
+  ) {
+    return "coastal";
+  }
+  return "forest";
+}
 
 const BOOKMARK_KEY = "kr-run-map:hiking-bookmarks:v1";
 
@@ -91,6 +123,7 @@ function loadBookmarks(): Set<string> {
 }
 
 export const HikingHub: React.FC<HikingHubProps> = ({
+  mode,
   clockLabel,
   hikingSessions,
   outdoorLogs = [],
@@ -99,6 +132,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
   onSelectLog,
   onOpenCreateLog,
 }) => {
+  const isTrekkingMode = mode === "trekking";
   const [activeTab, setActiveTab] = useState<HikingTab>("all");
   const [regionFilter, setRegionFilter] = useState("all");
   const [difficultyFilter, setDifficultyFilter] = useState<"all" | HikingDifficulty>("all");
@@ -158,9 +192,17 @@ export const HikingHub: React.FC<HikingHubProps> = ({
     window.history.replaceState({}, "", url.toString());
   };
 
+  const sectionTrails = useMemo(
+    () =>
+      HIKING_TRAILS.filter((t) =>
+        isTrekkingMode ? t.type === "trekking" : t.type === "mountain" || t.type === "traverse"
+      ),
+    [isTrekkingMode]
+  );
+
   const baseFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return HIKING_TRAILS.filter((t) => {
+    return sectionTrails.filter((t) => {
       if (regionFilter !== "all") {
         if (regionFilter in REGION_GROUPS) {
           if (!REGION_GROUPS[regionFilter].regions.includes(t.region)) return false;
@@ -182,14 +224,16 @@ export const HikingHub: React.FC<HikingHubProps> = ({
       }
       return true;
     });
-  }, [regionFilter, difficultyFilter, durationFilter, query]);
+  }, [sectionTrails, regionFilter, difficultyFilter, durationFilter, query]);
 
   const tabCounts = useMemo(
     () => ({
       all: baseFiltered.length,
       mountain: baseFiltered.filter((t) => t.type === "mountain").length,
       traverse: baseFiltered.filter((t) => t.type === "traverse").length,
-      trekking: baseFiltered.filter((t) => t.type === "trekking").length,
+      forest: baseFiltered.filter((t) => t.type === "trekking" && getTrekkingTheme(t) === "forest").length,
+      coastal: baseFiltered.filter((t) => t.type === "trekking" && getTrekkingTheme(t) === "coastal").length,
+      heritage: baseFiltered.filter((t) => t.type === "trekking" && getTrekkingTheme(t) === "heritage").length,
       beginner: baseFiltered.filter((t) => t.difficulty === "beginner").length,
       bookmarks: baseFiltered.filter((t) => bookmarks.has(t.id)).length,
     }),
@@ -200,14 +244,20 @@ export const HikingHub: React.FC<HikingHubProps> = ({
     const list = baseFiltered.filter((t) => {
       if (activeTab === "mountain") return t.type === "mountain";
       if (activeTab === "traverse") return t.type === "traverse";
-      if (activeTab === "trekking") return t.type === "trekking";
+      if (activeTab === "forest") return getTrekkingTheme(t) === "forest";
+      if (activeTab === "coastal") return getTrekkingTheme(t) === "coastal";
+      if (activeTab === "heritage") return getTrekkingTheme(t) === "heritage";
       if (activeTab === "beginner") return t.difficulty === "beginner";
       if (activeTab === "bookmarks") return bookmarks.has(t.id);
       return true;
     });
     const sorted = [...list];
     if (sortBy === "kfs_alpha") {
-      sorted.sort((a, b) => (a.kfs_number ?? 999) - (b.kfs_number ?? 999));
+      if (isTrekkingMode) {
+        sorted.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+      } else {
+        sorted.sort((a, b) => (a.kfs_number ?? 999) - (b.kfs_number ?? 999));
+      }
     } else if (sortBy === "max_ele_desc") {
       sorted.sort((a, b) => b.max_elevation_m - a.max_elevation_m);
     } else if (sortBy === "distance_asc") {
@@ -218,7 +268,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
       sorted.sort((a, b) => b.elevation_gain_m - a.elevation_gain_m);
     }
     return sorted;
-  }, [baseFiltered, activeTab, bookmarks, sortBy]);
+  }, [baseFiltered, activeTab, bookmarks, sortBy, isTrekkingMode]);
 
   const selectedTrail = useMemo(
     () => HIKING_TRAILS.find((t) => t.id === selectedTrailId) ?? null,
@@ -311,13 +361,15 @@ export const HikingHub: React.FC<HikingHubProps> = ({
         <div className="relative z-10 mx-auto max-w-[1040px] px-5 pt-10 pb-14 sm:pt-12 sm:pb-16">
           <div className="max-w-[560px]">
             <div className="mb-3.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
-              <Compass className="h-5 w-5" />
+              {isTrekkingMode ? <Trees className="h-5 w-5" /> : <Compass className="h-5 w-5" />}
             </div>
             <p className="text-[18px] font-medium tracking-[-0.02em] text-white/78">
-              전국 100대 명산 · 대표 종주 · 둘레길 · 트래킹
+              {isTrekkingMode
+                ? "전국 둘레길 · 국가숲길 · 해안길 · 섬 트래킹"
+                : "전국 100대 명산 · 국내 대표 종주"}
             </p>
             <h1 className="mt-0.5 text-[36px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[44px]">
-              대한민국 하이킹 허브
+              {isTrekkingMode ? "대한민국 트래킹 허브" : "대한민국 하이킹 허브"}
             </h1>
 
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
@@ -325,8 +377,9 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               <span>{clockLabel}</span>
               <span className="text-white/40">·</span>
               <span>
-                100대 명산 {KFS_100_COUNT}곳 · 국내 종주 {TRAVERSE_COUNT}곳 · 트래킹·둘레길{" "}
-                {TREKKING_COUNT}곳 · 전 코스 앱 내 GPX 지도
+                {isTrekkingMode
+                  ? `국가숲길 · 코리아둘레길 · 제주 올레 등 총 ${TREKKING_COUNT}곳 · 전 코스 앱 내 GPX 지도`
+                  : `산림청 100대 명산 ${KFS_100_COUNT}곳 · 국내 대표 종주 ${TRAVERSE_COUNT}곳 · 전 코스 앱 내 GPX 지도`}
               </span>
             </div>
 
@@ -337,7 +390,11 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="산·종주·둘레길 검색 (화대·올레·해파랑)"
+                  placeholder={
+                    isTrekkingMode
+                      ? "둘레길·해안·숲길 검색 (올레·해파랑·자작나무)"
+                      : "산·종주 검색 (북한산·지리산 화대·공룡능선)"
+                  }
                   className="w-full rounded-[10px] bg-white/22 py-2.5 pr-3.5 pl-9 text-[13.5px] font-medium text-white placeholder:text-white/70 backdrop-blur-xs ring-1 ring-white/15 transition focus:bg-white/28 focus:ring-white/40 focus:outline-none"
                 />
               </div>
@@ -364,7 +421,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
               <div className="flex items-baseline gap-2">
                 <h2 className="text-[21px] font-bold tracking-[-0.02em] text-[#131517]">
-                  하이킹 · 트래킹 코스
+                  {isTrekkingMode ? "트래킹 · 둘레길 코스" : "하이킹 · 종주 코스"}
                 </h2>
                 <span className="text-xs font-semibold tabular-nums text-[#8a9099]">
                   {filteredTrails.length}개
@@ -380,7 +437,9 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                     className="h-8 appearance-none rounded-[9px] bg-[#eceef1] pr-6.5 pl-2.5 text-xs font-semibold text-[#3c4149] transition hover:bg-[#e2e5ea] focus:outline-none cursor-pointer"
                   >
                     <option value="featured">추천순</option>
-                    <option value="kfs_alpha">가나다순 (100대 명산)</option>
+                    <option value="kfs_alpha">
+                      {isTrekkingMode ? "가나다순" : "가나다순 (100대 명산)"}
+                    </option>
                     <option value="max_ele_desc">고도 높은순</option>
                     <option value="distance_asc">거리 짧은순</option>
                     <option value="elevation_asc">상승고도 낮은순</option>
@@ -402,15 +461,21 @@ export const HikingHub: React.FC<HikingHubProps> = ({
 
             {/* Primary Category Tabs */}
             <div className="mb-3 flex items-center gap-1 overflow-x-auto border-b border-black/[0.07] no-scrollbar">
-              {(
-                [
-                  { id: "all" as const, label: "전체", count: tabCounts.all, Icon: null },
-                  { id: "mountain" as const, label: "100대 명산", count: tabCounts.mountain, Icon: Mountain },
-                  { id: "traverse" as const, label: "종주 코스", count: tabCounts.traverse, Icon: Route },
-                  { id: "trekking" as const, label: "둘레길 · 트래킹", count: tabCounts.trekking, Icon: Trees },
-                  { id: "beginner" as const, label: "초보 추천", count: tabCounts.beginner, Icon: Sparkles },
-                  { id: "bookmarks" as const, label: "찜한 코스", count: tabCounts.bookmarks, Icon: Heart },
-                ] as const
+              {(isTrekkingMode
+                ? [
+                    { id: "all" as const, label: "전체", count: tabCounts.all, Icon: null },
+                    { id: "forest" as const, label: "숲길 · 국가숲길", count: tabCounts.forest, Icon: Trees },
+                    { id: "coastal" as const, label: "해안 · 섬길", count: tabCounts.coastal, Icon: Waves },
+                    { id: "heritage" as const, label: "도심 · 역사둘레길", count: tabCounts.heritage, Icon: Landmark },
+                    { id: "bookmarks" as const, label: "찜한 코스", count: tabCounts.bookmarks, Icon: Heart },
+                  ]
+                : [
+                    { id: "all" as const, label: "전체", count: tabCounts.all, Icon: null },
+                    { id: "mountain" as const, label: "100대 명산", count: tabCounts.mountain, Icon: Mountain },
+                    { id: "traverse" as const, label: "종주 코스", count: tabCounts.traverse, Icon: Route },
+                    { id: "beginner" as const, label: "초보 추천", count: tabCounts.beginner, Icon: Sparkles },
+                    { id: "bookmarks" as const, label: "찜한 코스", count: tabCounts.bookmarks, Icon: Heart },
+                  ]
               ).map((tab) => {
                 const active = activeTab === tab.id;
                 const Icon = tab.Icon;
@@ -710,25 +775,40 @@ export const HikingHub: React.FC<HikingHubProps> = ({
           <aside className="w-full shrink-0 space-y-5 lg:sticky lg:top-20 lg:w-[320px]">
             <div>
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#204538] text-white shadow-xs">
-                <Compass className="h-5 w-5" />
+                {isTrekkingMode ? <Trees className="h-5 w-5" /> : <Compass className="h-5 w-5" />}
               </div>
               <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#131517]">
-                대한민국 하이킹 가이드
+                {isTrekkingMode ? "대한민국 트래킹 가이드" : "대한민국 하이킹 가이드"}
               </h3>
               <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#6b707a]">
-                <strong>산림청 100대 명산·국내 대표 종주·전국 둘레길</strong>의 앱 내 GPX 지도,
-                경사도 고도표, 구간별 권장 코스 가이드와 실시간 기상을 한 화면에서 확인하세요.
+                {isTrekkingMode ? (
+                  <>
+                    <strong>국가숲길 · 코리아둘레길 · 제주 올레 · 섬길</strong>의 앱 내 GPX 지도,
+                    구간별 안내와 실시간 기상을 한 화면에서 확인하세요.
+                  </>
+                ) : (
+                  <>
+                    <strong>산림청 100대 명산 · 국내 대표 종주</strong>의 앱 내 GPX 지도, 경사도
+                    고도표, 구간별 권장 코스 가이드와 실시간 기상을 한 화면에서 확인하세요.
+                  </>
+                )}
               </p>
 
               {/* Clickable 4-Metric Strip */}
               <div className="mt-4 grid grid-cols-4 gap-1 rounded-[12px] border border-black/[0.06] bg-white p-1.5 text-center tabular-nums">
-                {(
-                  [
-                    { id: "all" as const, label: "전체", count: tabCounts.all, color: "text-[#131517]" },
-                    { id: "mountain" as const, label: "명산", count: tabCounts.mountain, color: "text-[#0d7a48]" },
-                    { id: "traverse" as const, label: "종주", count: tabCounts.traverse, color: "text-[#1f3b5c]" },
-                    { id: "trekking" as const, label: "트래킹", count: tabCounts.trekking, color: "text-[#1d63dc]" },
-                  ] as const
+                {(isTrekkingMode
+                  ? [
+                      { id: "all" as const, label: "전체", count: tabCounts.all, color: "text-[#131517]" },
+                      { id: "forest" as const, label: "숲길", count: tabCounts.forest, color: "text-[#0d7a48]" },
+                      { id: "coastal" as const, label: "해안·섬", count: tabCounts.coastal, color: "text-[#1d63dc]" },
+                      { id: "heritage" as const, label: "역사·도심", count: tabCounts.heritage, color: "text-amber-700" },
+                    ]
+                  : [
+                      { id: "all" as const, label: "전체", count: tabCounts.all, color: "text-[#131517]" },
+                      { id: "mountain" as const, label: "명산", count: tabCounts.mountain, color: "text-[#0d7a48]" },
+                      { id: "traverse" as const, label: "종주", count: tabCounts.traverse, color: "text-[#1f3b5c]" },
+                      { id: "beginner" as const, label: "초보추천", count: tabCounts.beginner, color: "text-amber-700" },
+                    ]
                 ).map((m) => (
                   <button
                     key={m.id}
@@ -752,7 +832,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                 className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-[10px] bg-[#24272c] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#131517]"
               >
                 <Plus className="h-4 w-4" />
-                <span>하이킹 · 트래킹 세션 만들기</span>
+                <span>{isTrekkingMode ? "트래킹 세션 만들기" : "하이킹 세션 만들기"}</span>
               </button>
             </div>
 
@@ -775,7 +855,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
             {hikingSessions.length > 0 && (
               <div className="rounded-[14px] border border-black/[0.07] bg-white p-3.5 space-y-2">
                 <div className="text-xs font-bold text-[#131517]">
-                  지금 열려 있는 하이킹 세션 ({hikingSessions.length})
+                  지금 열려 있는 {isTrekkingMode ? "트래킹" : "하이킹"} 세션 ({hikingSessions.length})
                 </div>
                 {hikingSessions.slice(0, 3).map((ev) => (
                   <button
@@ -803,7 +883,8 @@ export const HikingHub: React.FC<HikingHubProps> = ({
             <div className="flex items-center gap-2">
               <Compass className="h-4 w-4 text-[#0d7a48]" />
               <span className="text-sm font-bold text-[#131517]">
-                전국 하이킹 · 트래킹 GPX 지도 ({filteredTrails.length}개 코스)
+                {isTrekkingMode ? "전국 트래킹 · 둘레길 GPX 지도" : "전국 하이킹 · 종주 GPX 지도"} (
+                {filteredTrails.length}개 코스)
               </span>
             </div>
             <button

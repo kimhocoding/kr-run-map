@@ -174,7 +174,10 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
 
   const handleOpenSession = () => {
     onCreateSessionFromTrail({
-      title: `${trail.name} 함께 산행 세션`,
+      title:
+        trail.type === "trekking"
+          ? `${trail.name} 함께 트래킹 세션`
+          : `${trail.name} 함께 산행 세션`,
       activity_type: trail.type === "trekking" ? "trekking" : "hiking",
       region: trail.region,
       city: trail.city,
@@ -764,7 +767,11 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
             className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-[#131517] py-3 text-[13.5px] font-bold text-white shadow-sm transition hover:bg-black active:scale-[0.99]"
           >
             <Plus className="h-4 w-4" />
-            <span>이 코스로 하이킹 세션 열기</span>
+            <span>
+              {trail.type === "trekking"
+                ? "이 코스로 트래킹 세션 열기"
+                : "이 코스로 하이킹 세션 열기"}
+            </span>
           </button>
         </div>
       </div>
