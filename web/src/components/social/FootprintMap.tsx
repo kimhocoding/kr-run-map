@@ -1,21 +1,31 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-import { LocateFixed, Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
+import { LocateFixed, Minus, Plus, RotateCcw, Route } from "lucide-react";
 import type { OutdoorLog } from "../../types/social";
 
 interface FootprintMapProps {
   logs: OutdoorLog[];
-  selectedLogId?: string | null;
+  focusedLogId?: string | null;
   hoveredLogId?: string | null;
   onSelectLog: (log: OutdoorLog) => void;
-  compact?: boolean;
-  onExpandFullMap?: () => void;
+  onHoverLog?: (id: string | null) => void;
   className?: string;
 }
 
 const KOREA_CENTER: [number, number] = [127.82, 36.38];
+const ARC_SOURCE_ID = "footprint-arcs-src";
+const ARC_LAYER_ID = "footprint-arcs-layer";
 
-function getDotColor(log: OutdoorLog): string {
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function getPinAccent(log: OutdoorLog): string {
   if (log.entry_kind === "race") {
     return log.linked_race_category === "trail" || log.activity_type === "trail"
       ? "#0d7a48"
@@ -26,34 +36,99 @@ function getDotColor(log: OutdoorLog): string {
   return "#131517";
 }
 
-function formatPinDate(isoDate: string): string {
-  const parts = isoDate.slice(0, 10).split("-");
-  if (parts.length !== 3) return isoDate.slice(5, 10);
-  return `${Number(parts[1])}/${Number(parts[2])}`;
-}
-
-function buildLogPinHtml(
-  log: OutdoorLog,
-  isSelected: boolean,
-  isHovered: boolean
-): string {
-  const dotColor = getDotColor(log);
-  const dateTag = formatPinDate(log.activity_date);
-  const shortTitle = (log.linked_race_name || log.place_name || log.title)
+function getShortPlace(log: OutdoorLog): string {
+  const raw = log.place_name || log.city || log.region || log.title;
+  return raw
     .replace(/^20\d{2}\s*/, "")
     .replace(/제\d+회\s*/, "")
     .replace(/\(.*?\)/g, "")
     .trim()
     .slice(0, 7);
+}
 
-  const sel = isSelected ? " is-selected" : "";
-  const hov = isHovered ? " is-hovered" : "";
+function buildPhotoPinHtml(log: OutdoorLog, isActive: boolean): string {
+  const accent = getPinAccent(log);
+  const place = escapeHtml(getShortPlace(log));
+  const photo = log.photos?.[0] || "";
+  const titleClean = escapeHtml((log.linked_race_name || log.title).slice(0, 18));
+  const distTag = log.distance_km ? ` · ${log.distance_km}km` : "";
 
-  return `<div class="rm-luma-pin${sel}${hov}">
-    <span class="rm-luma-dot" style="background:${dotColor};"></span>
-    <span style="opacity:0.65;">${dateTag}</span>
-    <span>${shortTitle}</span>
+  const circleInner = photo
+    ? `<img src="${escapeHtml(photo)}" alt="${place}" loading="lazy" />`
+    : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:${accent};color:#ffffff;font-size:12px;font-weight:800;">${escapeHtml(
+        (log.region || "★").slice(0, 2)
+      )}</div>`;
+
+  const tooltip = isActive
+    ? `<div class="rm-photo-pin-tooltip">
+        ${
+          photo
+            ? `<img class="rm-photo-pin-tooltip-thumb" src="${escapeHtml(photo)}" alt="" />`
+            : `<span style="width:10px;height:10px;border-radius:9999px;background:${accent};margin-left:5px;flex-shrink:0;"></span>`
+        }
+        <span style="font-size:12px;font-weight:700;letter-spacing:-0.015em;">${titleClean}<span style="font-weight:600;color:#6b707a;">${escapeHtml(
+          distTag
+        )}</span></span>
+      </div>`
+    : "";
+
+  return `<div class="rm-photo-pin-wrap${isActive ? " is-active" : ""}">
+    ${tooltip}
+    <div class="rm-photo-pin-circle">${circleInner}</div>
+    <span class="rm-photo-pin-label">${place}</span>
   </div>`;
+}
+
+/** Build smooth quadratic Bezier dashed arcs connecting chronological footprints. */
+function buildFootprintArcsGeoJson(geoLogs: OutdoorLog[]): GeoJSON.FeatureCollection {
+  if (geoLogs.length < 2) {
+    return { type: "FeatureCollection", features: [] };
+  }
+
+  // Chronological oldest -> newest
+  const ordered = [...geoLogs].sort((a, b) => {
+    const d = a.activity_date.localeCompare(b.activity_date);
+    return d !== 0 ? d : a.created_at.localeCompare(b.created_at);
+  });
+
+  const features: GeoJSON.Feature[] = [];
+  for (let i = 0; i < ordered.length - 1; i++) {
+    const x1 = ordered[i].lng as number;
+    const y1 = ordered[i].lat as number;
+    const x2 = ordered[i + 1].lng as number;
+    const y2 = ordered[i + 1].lat as number;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.01) continue; // skip identical spot
+
+    // Subtle quadratic curve perpendicular to segment
+    const bend = Math.min(0.45, dist * 0.22) * (i % 2 === 0 ? 1 : -1);
+    const cx = (x1 + x2) / 2 - (dy / dist) * bend;
+    const cy = (y1 + y2) / 2 + (dx / dist) * bend;
+
+    const coords: [number, number][] = [];
+    const steps = 24;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const inv = 1 - t;
+      const lng = inv * inv * x1 + 2 * inv * t * cx + t * t * x2;
+      const lat = inv * inv * y1 + 2 * inv * t * cy + t * t * y2;
+      coords.push([lng, lat]);
+    }
+
+    features.push({
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "LineString",
+        coordinates: coords,
+      },
+    });
+  }
+
+  return { type: "FeatureCollection", features };
 }
 
 /**
@@ -65,7 +140,7 @@ function applyAppleMapsLook(map: maplibregl.Map): void {
       try {
         map.setPaintProperty(id, prop as never, val as never);
       } catch {
-        // ignore unsupported paint prop on specific layer
+        // ignore unsupported paint prop
       }
     }
   };
@@ -141,18 +216,19 @@ function applyAppleMapsLook(map: maplibregl.Map): void {
 
 export const FootprintMap: React.FC<FootprintMapProps> = ({
   logs,
-  selectedLogId = null,
+  focusedLogId = null,
   hoveredLogId = null,
   onSelectLog,
-  compact = false,
-  onExpandFullMap,
+  onHoverLog,
   className = "h-full w-full",
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const markersRef = useRef<Map<string, { marker: maplibregl.Marker; el: HTMLDivElement; log: OutdoorLog }>>(
-    new Map()
-  );
+  const styleLoadedRef = useRef(false);
+  const markersRef = useRef<
+    Map<string, { marker: maplibregl.Marker; el: HTMLDivElement; log: OutdoorLog }>
+  >(new Map());
+  const [showArcs, setShowArcs] = useState(true);
 
   const geoLogs = useMemo(
     () =>
@@ -167,27 +243,84 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
     [logs]
   );
 
+  const arcsGeoJson = useMemo(() => buildFootprintArcsGeoJson(geoLogs), [geoLogs]);
+  const activePinId = hoveredLogId || focusedLogId || null;
+
+  // Initialize MapLibre
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: "https://tiles.openfreemap.org/styles/bright",
       center: KOREA_CENTER,
-      zoom: compact ? 5.7 : 6.4,
+      zoom: 6.45,
       attributionControl: { compact: true },
     });
-    map.on("style.load", () => applyAppleMapsLook(map));
+
+    map.on("style.load", () => {
+      applyAppleMapsLook(map);
+      styleLoadedRef.current = true;
+
+      if (!map.getSource(ARC_SOURCE_ID)) {
+        map.addSource(ARC_SOURCE_ID, {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+      }
+      if (!map.getLayer(ARC_LAYER_ID)) {
+        map.addLayer({
+          id: ARC_LAYER_ID,
+          type: "line",
+          source: ARC_SOURCE_ID,
+          layout: {
+            "line-cap": "round",
+            "line-join": "round",
+          },
+          paint: {
+            "line-color": "#6366f1",
+            "line-width": 2,
+            "line-opacity": 0.52,
+            "line-dasharray": [3, 3],
+          },
+        });
+      }
+    });
+
     mapRef.current = map;
 
+    const ro = new ResizeObserver(() => map.resize());
+    ro.observe(containerRef.current);
+
     return () => {
+      ro.disconnect();
       markersRef.current.forEach(({ marker }) => marker.remove());
       markersRef.current.clear();
+      styleLoadedRef.current = false;
       map.remove();
       mapRef.current = null;
     };
-  }, [compact]);
+  }, []);
 
-  // Render clean individual pins (no stacked/cluster boxes, identical look to Road Races MapCanvas)
+  // Update dashed footprint arcs
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const syncArcs = () => {
+      const src = map.getSource(ARC_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+      if (src) {
+        src.setData(showArcs ? arcsGeoJson : { type: "FeatureCollection", features: [] });
+      }
+    };
+
+    if (styleLoadedRef.current) {
+      syncArcs();
+    } else {
+      map.once("style.load", syncArcs);
+    }
+  }, [arcsGeoJson, showArcs]);
+
+  // Render Polarsteps circular photo pins
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -196,14 +329,17 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
     markersRef.current.clear();
 
     geoLogs.forEach((log) => {
-      const isSelected = log.id === selectedLogId;
-      const isHovered = log.id === hoveredLogId;
+      const isActive = log.id === activePinId;
       const el = document.createElement("div");
-      el.innerHTML = buildLogPinHtml(log, isSelected, isHovered);
+      el.style.zIndex = isActive ? "950" : "10";
+      el.innerHTML = buildPhotoPinHtml(log, isActive);
+
       el.addEventListener("click", (e) => {
         e.stopPropagation();
         onSelectLog(log);
       });
+      el.addEventListener("mouseenter", () => onHoverLog?.(log.id));
+      el.addEventListener("mouseleave", () => onHoverLog?.(null));
 
       const marker = new maplibregl.Marker({ element: el, anchor: "center" })
         .setLngLat([log.lng as number, log.lat as number])
@@ -217,21 +353,36 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
       if (geoLogs.length === 1) {
         map.easeTo({
           center: [geoLogs[0].lng as number, geoLogs[0].lat as number],
-          zoom: 11,
+          zoom: 10.5,
           duration: 450,
         });
       } else {
-        map.fitBounds(bounds, { padding: compact ? 36 : 56, maxZoom: 11.5, duration: 450 });
+        map.fitBounds(bounds, { padding: 72, maxZoom: 11.2, duration: 480 });
       }
     }
-  }, [geoLogs, compact, onSelectLog]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geoLogs, onSelectLog, onHoverLog]);
 
-  // Lightweight hover / selection pin state sync
+  // Lightweight hover / focus pin state + smooth flyTo when focusedLogId changes
   useEffect(() => {
     markersRef.current.forEach(({ el, log }, id) => {
-      el.innerHTML = buildLogPinHtml(log, id === selectedLogId, id === hoveredLogId);
+      const active = id === activePinId;
+      el.style.zIndex = active ? "950" : "10";
+      el.innerHTML = buildPhotoPinHtml(log, active);
     });
-  }, [selectedLogId, hoveredLogId]);
+  }, [activePinId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusedLogId) return;
+    const found = geoLogs.find((l) => l.id === focusedLogId);
+    if (!found) return;
+    map.easeTo({
+      center: [found.lng as number, found.lat as number],
+      zoom: Math.max(map.getZoom(), 9.2),
+      duration: 550,
+    });
+  }, [focusedLogId, geoLogs]);
 
   const handleZoom = (delta: number) => {
     const map = mapRef.current;
@@ -242,7 +393,13 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
   const handleResetView = () => {
     const map = mapRef.current;
     if (!map) return;
-    map.easeTo({ center: KOREA_CENTER, zoom: compact ? 5.7 : 6.4, duration: 450 });
+    if (geoLogs.length > 1) {
+      const bounds = new maplibregl.LngLatBounds();
+      geoLogs.forEach((l) => bounds.extend([l.lng as number, l.lat as number]));
+      map.fitBounds(bounds, { padding: 72, maxZoom: 11.2, duration: 480 });
+    } else {
+      map.easeTo({ center: KOREA_CENTER, zoom: 6.45, duration: 450 });
+    }
   };
 
   const handleLocateMe = () => {
@@ -267,65 +424,63 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
     <div className={`relative overflow-hidden bg-[#f6f4ef] ${className}`}>
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Compact Mode Top-Right Expand Button (Identical to MapCanvas) */}
-      {compact && onExpandFullMap && (
-        <button
-          type="button"
-          onClick={onExpandFullMap}
-          className="pointer-events-auto absolute top-2.5 right-2.5 z-[400] inline-flex items-center gap-1 rounded-[8px] border border-black/10 bg-white/95 px-2.5 py-1.5 text-[11px] font-bold text-[#131517] shadow-sm backdrop-blur-xs transition hover:bg-white"
-        >
-          <Maximize2 className="h-3 w-3" />
-          <span>크게 보기</span>
-        </button>
-      )}
+      {/* Bottom-Right Minimal Floating Controls (Matches Option 2) */}
+      <div className="pointer-events-auto absolute right-4 bottom-7 z-[400] flex flex-col gap-2">
+        {geoLogs.length >= 2 && (
+          <button
+            type="button"
+            onClick={() => setShowArcs((v) => !v)}
+            title={showArcs ? "발자취 선 숨기기" : "발자취 선 보기"}
+            aria-label="발자취 선 토글"
+            className={`flex h-9 w-9 items-center justify-center rounded-[10px] border shadow-sm backdrop-blur-xs transition ${
+              showArcs
+                ? "border-[#4f46e5]/30 bg-white/95 text-[#4f46e5] hover:bg-white"
+                : "border-black/10 bg-white/90 text-[#8a9099] hover:text-[#131517]"
+            }`}
+          >
+            <Route className="h-4 w-4" />
+          </button>
+        )}
 
-      {/* Right Map Controls (Identical to MapCanvas) */}
-      <div
-        className={`pointer-events-auto absolute right-3 z-[400] flex flex-col gap-1.5 ${
-          compact ? "bottom-7" : "top-3.5"
-        }`}
-      >
+        <div className="flex flex-col overflow-hidden rounded-[10px] border border-black/10 bg-white/95 shadow-sm backdrop-blur-xs">
+          <button
+            type="button"
+            onClick={handleLocateMe}
+            title="내 위치"
+            aria-label="내 위치"
+            className="flex h-9 w-9 items-center justify-center text-[#131517] transition hover:bg-neutral-50"
+          >
+            <LocateFixed className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleResetView}
+            title="전체 족적 보기"
+            aria-label="전체 족적 보기"
+            className="flex h-9 w-9 items-center justify-center border-t border-black/[0.06] text-[#131517] transition hover:bg-neutral-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
         <div className="flex flex-col overflow-hidden rounded-[10px] border border-black/10 bg-white/95 shadow-sm backdrop-blur-xs">
           <button
             type="button"
             onClick={() => handleZoom(1)}
             aria-label="확대"
-            className="flex h-8 w-8 items-center justify-center text-[#131517] hover:bg-neutral-50"
+            className="flex h-9 w-9 items-center justify-center text-[#131517] transition hover:bg-neutral-50"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={() => handleZoom(-1)}
             aria-label="축소"
-            className="flex h-8 w-8 items-center justify-center border-t border-black/[0.06] text-[#131517] hover:bg-neutral-50"
+            className="flex h-9 w-9 items-center justify-center border-t border-black/[0.06] text-[#131517] transition hover:bg-neutral-50"
           >
-            <Minus className="h-3.5 w-3.5" />
+            <Minus className="h-4 w-4" />
           </button>
         </div>
-
-        {!compact && (
-          <div className="flex flex-col overflow-hidden rounded-[10px] border border-black/10 bg-white/95 shadow-sm backdrop-blur-xs">
-            <button
-              type="button"
-              onClick={handleLocateMe}
-              title="내 위치"
-              aria-label="내 위치"
-              className="flex h-8 w-8 items-center justify-center text-[#131517] hover:bg-neutral-50"
-            >
-              <LocateFixed className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleResetView}
-              title="전국 보기"
-              aria-label="전국 보기"
-              className="flex h-8 w-8 items-center justify-center border-t border-black/[0.06] text-[#131517] hover:bg-neutral-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

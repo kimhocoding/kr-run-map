@@ -47,7 +47,7 @@
      - **트래킹 섹션**: **둘레길·국가숲길·해안길·섬길 73곳** (`전체 / 숲길·국가숲길 / 해안·섬길 / 도심·역사둘레길 / 찜한 코스`).
      - 전 코스 **221개**(`web/src/data/hikingTrailsData.json`, `hikingTrails.ts`) 공통으로 외부 지도 이탈 없이 **앱 내 경사도 컬러 GPX 지도 + 고도표 실시간 연동 + 구간별 권장 코스 상세 타임라인 + 전체화면 GPX 탐색기 + Open-Meteo 실시간 산행 기상 + 원클릭 세션 개설** 유지.
   4. **나의 아웃도어 지도 (`web/src/components/social/MyOutdoorMapHub.tsx`, `FootprintMap.tsx`)**:
-     - 로드러닝 대회의 Luma 2컬럼 UI(스틸블루 히어로 + 좌측 날짜 타임라인/달력 + 우측 320px 스티키 프로필·4칸 스탯·인터랙티브 족적 지도)를 그대로 흡수한 단순·직관적 개인 아웃도어 기록 아카이브.
+     - **Polarsteps + Wanderlog 50:50 스플릿 포토 로그 UI**: 슬림 화이트 상단 바 + 좌측 45% 월별 대형 16:9 포토 일지(프로필·필터 알약·달력 토글·검색) + 우측 55% 풀하이트 한국 지도(원형 사진 썸네일 핀·호버/포커스 말풍선 툴팁·시간순 점선 발자취 선·양방향 클릭/호버 연동).
      - Supabase `outdoor_logs` + Storage `outdoor-photos`(브라우저 WebP 자동 압축 업로드) + 현재·과거 마라톤/트레일 대회(`race-catalog.json` 1,297개 + 직접 입력) & 100대 명산 스탬프 + 세션 상세 호스트 신뢰 프로필 연결 + 인스타 공유 카드 PNG.
   5. **무비용($0/월) 원칙**:
      - GitHub Pages + GitHub Actions + Supabase Free + OpenFreeMap + Open-Meteo 구조 유지.

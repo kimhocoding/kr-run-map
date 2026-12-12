@@ -676,7 +676,8 @@ export const App: React.FC = () => {
   if (viewMode === "discover") {
     const activeSessionCount = communityEvents.filter((e) => e.status !== "cancelled").length;
     const isRaceSection = activeSection === "road" || activeSection === "trail";
-    const isDarkHeader = activeSection !== "dashboard";
+    const isMyMapSection = activeSection === "my_map";
+    const isDarkHeader = activeSection !== "dashboard" && !isMyMapSection;
     const isSharedHeroSection =
       activeSection === "sessions" || activeSection === "road" || activeSection === "trail";
 
@@ -685,12 +686,18 @@ export const App: React.FC = () => {
         {/* Luma Ultra-Minimal Top Bar (No Cluttered Nav Tabs!) */}
         <header
           className={`sticky top-0 z-[500] backdrop-blur-md transition ${
-            isDarkHeader
+            isMyMapSection
+              ? "border-b border-black/[0.07] bg-white/95 text-[#131517]"
+              : isDarkHeader
               ? "border-b border-white/10 bg-[#2d455b]/85 text-white"
               : "bg-[#e9ecf5]/70 text-[#131517]"
           }`}
         >
-          <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-2 px-5 py-3.5 sm:px-7">
+          <div
+            className={`relative mx-auto flex items-center justify-between gap-2 px-5 sm:px-7 ${
+              isMyMapSection ? "h-[56px] max-w-none" : "max-w-[1160px] py-3.5"
+            }`}
+          >
             {/* Left: Brand Wordmark + Back to Dashboard when inside a sub-page */}
             <div className="flex items-center gap-3">
               <button
@@ -711,7 +718,7 @@ export const App: React.FC = () => {
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                     isDarkHeader
                       ? "bg-white/14 text-white/90 hover:bg-white/24"
-                      : "bg-black/[0.06] text-[#3c4149] hover:bg-black/[0.1]"
+                      : "border border-black/[0.08] bg-white text-[#3c4149] hover:bg-[#f2f4f7]"
                   }`}
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
@@ -720,29 +727,51 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            {/* Right: Minimal Luma Actions (Clock + Login / User Profile) */}
-            <div className="flex shrink-0 items-center gap-2.5 text-[12.5px] font-medium">
-              <span
-                className={`hidden tabular-nums sm:inline ${
-                  isDarkHeader ? "text-white/75" : "text-[#7d828c]"
-                }`}
-              >
-                {clockLabel}
-              </span>
+            {/* Center Page Title on My Outdoor Map (Option 2 Exact Look) */}
+            {isMyMapSection && (
+              <div className="pointer-events-none absolute top-1/2 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 text-[15px] font-bold tracking-[-0.02em] text-[#131517] md:block">
+                {activeProfile && (!currentUser || activeProfile.id !== currentUser.id)
+                  ? `${activeProfile.display_name}의 아웃도어 지도`
+                  : "나의 아웃도어 지도"}
+              </div>
+            )}
 
-              {activeSection !== "dashboard" && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenCreateMeetup()}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
-                    isDarkHeader
-                      ? "bg-white text-[#131517] hover:bg-neutral-100"
-                      : "bg-[#131517] text-white hover:bg-black"
+            {/* Right: Minimal Luma Actions (Clock + CTA + Login / User Profile) */}
+            <div className="flex shrink-0 items-center gap-2.5 text-[12.5px] font-medium">
+              {!isMyMapSection && (
+                <span
+                  className={`hidden tabular-nums sm:inline ${
+                    isDarkHeader ? "text-white/75" : "text-[#7d828c]"
                   }`}
                 >
+                  {clockLabel}
+                </span>
+              )}
+
+              {isMyMapSection ? (
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreateLog()}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#131517] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-black active:scale-95"
+                >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>세션 만들기</span>
+                  <span>추억 기록</span>
                 </button>
+              ) : (
+                activeSection !== "dashboard" && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCreateMeetup()}
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
+                      isDarkHeader
+                        ? "bg-white text-[#131517] hover:bg-neutral-100"
+                        : "bg-[#131517] text-white hover:bg-black"
+                    }`}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>세션 만들기</span>
+                  </button>
+                )
               )}
 
               {currentUser ? (
