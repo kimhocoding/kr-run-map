@@ -12,7 +12,6 @@ import {
   Lock,
   Map as MapIcon,
   MapPin,
-  Maximize2,
   Medal,
   Mountain,
   Pencil,
@@ -87,6 +86,7 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
   const [yearFilter, setYearFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [viewStyle, setViewStyle] = useState<ViewStyle>("timeline");
+  const [hoveredLogId, setHoveredLogId] = useState<string | null>(null);
   const [fullMapOpen, setFullMapOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -883,6 +883,8 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                                   onSelectLog(log);
                                 }
                               }}
+                              onMouseEnter={() => setHoveredLogId(log.id)}
+                              onMouseLeave={() => setHoveredLogId(null)}
                               className="group relative flex items-start justify-between gap-4 rounded-[14px] border border-black/[0.07] bg-white p-4 text-left shadow-[0_1px_2px_rgba(19,21,23,0.03)] transition hover:border-black/[0.18] hover:shadow-[0_4px_14px_rgba(19,21,23,0.06)] cursor-pointer"
                             >
                               <div className="min-w-0 flex-1 space-y-1">
@@ -1127,57 +1129,32 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
               )}
             </div>
 
-            {/* Live Interactive Footprint Map Card (Exact Road Races Map Position!) */}
-            <div className="relative overflow-hidden rounded-[14px] border border-black/[0.08] bg-white shadow-[0_1px_4px_rgba(19,21,23,0.04)]">
-              <FootprintMap
-                logs={filteredLogs}
-                onSelectLog={onSelectLog}
-                className="h-[300px] w-full rounded-none border-0"
-              />
-              <button
-                type="button"
-                onClick={() => setFullMapOpen(true)}
-                className="absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1 rounded-[8px] border border-black/10 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#131517] shadow-sm backdrop-blur-xs hover:bg-white"
-              >
-                <Maximize2 className="h-3 w-3" />
-                <span>크게 보기</span>
-              </button>
+            {/* Live Interactive Map Card (Exact Road Races Right Sidebar Apple Map!) */}
+            <div className="overflow-hidden rounded-[14px] border border-black/[0.08] bg-white shadow-[0_1px_4px_rgba(19,21,23,0.04)]">
+              <div className="h-[300px] w-full">
+                <FootprintMap
+                  logs={filteredLogs}
+                  hoveredLogId={hoveredLogId}
+                  onSelectLog={onSelectLog}
+                  compact
+                  onExpandFullMap={() => setFullMapOpen(true)}
+                />
+              </div>
             </div>
 
-            {/* Compact 100대 명산 Stamp Progress & Hosted Sessions (Trust Indicator) */}
+            {/* Subtle Footer Info (Matches Road Races Sidebar Footer) */}
             {profile && (
-              <div className="rounded-[14px] border border-black/[0.07] bg-white p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between text-xs font-bold text-[#131517]">
-                  <span className="inline-flex items-center gap-1">
-                    <Mountain className="h-3.5 w-3.5 text-amber-600" />
-                    100대 명산 완등
-                  </span>
-                  <span className="tabular-nums text-amber-700">{summaryStats.kfsCount} / 100</span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#eceef1]">
-                  <div
-                    className="h-full rounded-full bg-amber-500 transition-all"
-                    style={{ width: `${Math.min(100, summaryStats.kfsCount)}%` }}
-                  />
-                </div>
+              <div className="flex items-center justify-between text-[11.5px] text-[#8a9099] tabular-nums">
+                <span>100대 명산 완등 {summaryStats.kfsCount} / 100</span>
                 {hostedEvents.length > 0 && (
-                  <div className="border-t border-black/[0.05] pt-2.5 space-y-1.5">
-                    <div className="flex items-center gap-1 text-[11px] font-bold text-[#5f6570]">
-                      <Users className="h-3 w-3" />
-                      <span>운영한 세션 ({hostedEvents.length})</span>
-                    </div>
-                    {hostedEvents.slice(0, 2).map((ev) => (
-                      <button
-                        key={ev.id}
-                        type="button"
-                        onClick={() => onSelectEvent(ev)}
-                        className="flex w-full items-center justify-between rounded-[8px] bg-[#f7f8f9] px-2.5 py-1.5 text-left text-[11.5px] transition hover:bg-[#eceef1]"
-                      >
-                        <span className="truncate font-semibold text-[#131517]">{ev.title}</span>
-                        <span className="ml-2 shrink-0 font-bold text-[#0d7a48]">보기 →</span>
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSelectEvent(hostedEvents[0])}
+                    className="inline-flex items-center gap-1 font-semibold text-[#5f6570] hover:text-[#131517]"
+                  >
+                    <Users className="h-3 w-3" />
+                    <span>운영 세션 {hostedEvents.length}회</span>
+                  </button>
                 )}
               </div>
             )}
@@ -1185,7 +1162,7 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
         </div>
       </main>
 
-      {/* FULLSCREEN FOOTPRINT MAP MODAL */}
+      {/* FULLSCREEN FOOTPRINT MAP MODAL (Identical Apple Maps Full View) */}
       {fullMapOpen && (
         <div className="fixed inset-0 z-[780] flex flex-col bg-[#f7f8f9]">
           <div className="flex h-[54px] shrink-0 items-center justify-between border-b border-black/[0.08] bg-white px-4">
@@ -1210,11 +1187,12 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
           <div className="min-h-0 flex-1">
             <FootprintMap
               logs={filteredLogs}
+              hoveredLogId={hoveredLogId}
               onSelectLog={(l) => {
                 setFullMapOpen(false);
                 onSelectLog(l);
               }}
-              className="h-full w-full rounded-none border-0"
+              className="h-full w-full"
             />
           </div>
         </div>
