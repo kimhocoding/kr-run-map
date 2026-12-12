@@ -138,20 +138,14 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
           </div>
         </button>
 
-        {/* Photos or Clean Poster */}
+        {/* Photos or Clean Poster (Full-Bleed Natural Ratio, Zero Sidebars) */}
         {log.photos.length > 0 ? (
           <div className="space-y-2">
-            <div className="relative flex max-h-[480px] min-h-[240px] w-full items-center justify-center overflow-hidden rounded-[16px] border border-black/[0.07] bg-[#181a1f]">
-              <img
-                src={log.photos[activePhotoIdx] || log.photos[0]}
-                alt=""
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl saturate-125"
-              />
+            <div className="overflow-hidden rounded-[16px] border border-black/[0.07] bg-[#eceef1]">
               <img
                 src={log.photos[activePhotoIdx] || log.photos[0]}
                 alt={log.title}
-                className="relative z-[1] max-h-[480px] w-full object-contain"
+                className="block w-full h-auto max-h-[680px] object-cover object-[center_25%]"
               />
             </div>
             {log.photos.length > 1 && (

@@ -643,20 +643,14 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                                 : "ring-1 ring-black/[0.07] shadow-[0_1px_4px_rgba(19,21,23,0.03)] hover:ring-black/[0.2] hover:shadow-[0_6px_18px_rgba(19,21,23,0.06)]"
                             }`}
                           >
-                            {/* Top Uncropped Photo Cover (Natural Aspect + Soft Ambient Backdrop) */}
+                            {/* Top Full-Bleed Natural-Ratio Photo Cover (Zero Sidebars, Portrait-Friendly) */}
                             {photoUrl ? (
-                              <div className="relative flex max-h-[420px] min-h-[210px] w-full items-center justify-center overflow-hidden bg-[#eceef1]">
-                                <img
-                                  src={photoUrl}
-                                  alt=""
-                                  aria-hidden="true"
-                                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-2xl saturate-125"
-                                />
+                              <div className="relative w-full overflow-hidden bg-[#eceef1]">
                                 <img
                                   src={photoUrl}
                                   alt={log.title}
                                   loading="lazy"
-                                  className="relative z-[1] max-h-[420px] w-full object-contain transition duration-300 group-hover:scale-[1.015]"
+                                  className="block max-h-[620px] w-full h-auto object-cover object-[center_25%] transition duration-300 group-hover:scale-[1.015]"
                                 />
                                 {log.photos.length > 1 && (
                                   <span className="absolute right-2.5 bottom-2.5 z-[2] rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs tabular-nums">

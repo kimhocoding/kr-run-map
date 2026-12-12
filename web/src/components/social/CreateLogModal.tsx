@@ -514,7 +514,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
 
         {/* 2. Scrollable WYSIWYG Postcard Canvas */}
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6">
-          {/* TOP PHOTO HERO (Adaptive Uncropped Frame) + BOTTOM-RIGHT INSET MINI-MAP */}
+          {/* TOP PHOTO HERO (Full-Bleed Natural Ratio, Zero Sidebars) + BOTTOM-RIGHT INSET MINI-MAP */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -523,7 +523,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
             onDragLeave={() => setIsDraggingFile(false)}
             onDrop={handleDropFiles}
             className={`relative w-full overflow-hidden rounded-[18px] transition ${
-              activePhoto ? "flex min-h-[260px] max-h-[380px] items-center justify-center bg-[#181a1f]" : "aspect-[16/9]"
+              activePhoto ? "bg-[#eceef1]" : "aspect-[16/9]"
             } ${
               isDraggingFile ? "ring-2 ring-[#4f46e5] ring-offset-2" : "ring-1 ring-black/[0.07]"
             }`}
@@ -531,18 +531,10 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
           >
             {activePhoto ? (
               <>
-                {/* Soft ambient blurred backdrop so portrait/square photos never have harsh bars or cropping */}
-                <img
-                  src={activePhoto}
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-2xl saturate-125"
-                />
-                {/* 100% uncropped natural-aspect uploaded photo */}
                 <img
                   src={activePhoto}
                   alt="업로드된 추억 사진"
-                  className="relative z-[1] max-h-[380px] w-full object-contain"
+                  className="block max-h-[560px] w-full h-auto object-cover object-[center_25%]"
                 />
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-20 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
 
