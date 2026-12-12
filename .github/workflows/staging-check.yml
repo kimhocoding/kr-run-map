@@ -1,0 +1,59 @@
+name: Staging Build & Verification Check
+
+on:
+  push:
+    branches: ["staging", "feat/**", "fix/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify-web:
+    name: Web TypeScript & Production Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install & Build Web App (Dry-Run — No Live Deploy)
+        working-directory: web
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Verify Data & Bundle Integrity
+        run: |
+          test -f web/dist/index.html
+          test -f web/dist/sitemap.xml
+          node -e '
+            const fs = require("fs");
+            const trails = JSON.parse(fs.readFileSync("web/src/data/hikingTrailsData.json", "utf8"));
+            const kfs = trails.filter(t => typeof t.kfs_number === "number");
+            if (kfs.length !== 100) throw new Error("Expected 100 KFS mountains, got " + kfs.length);
+            const races = JSON.parse(fs.readFileSync("web/public/data/races.json", "utf8"));
+            if (!Array.isArray(races) || races.length < 100) throw new Error("Unexpected races.json count");
+            console.log("OK:", kfs.length, "KFS mountains,", trails.length, "total trails,", races.length, "races");
+          '
+
+  verify-scraper:
+    name: Scraper Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Pipeline Unit Tests
+        run: python -m unittest scraper/test_pipeline.py -v
