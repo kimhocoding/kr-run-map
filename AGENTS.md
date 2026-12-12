@@ -43,7 +43,7 @@
      - 매일 04:00 KST 자동 스크래핑(`.github/workflows/daily-sync.yml`, `scraper/run_pipeline.py`).
      - `지금 신청 가능` 엄격 필터(`isStrictlyOpenNow`), 공식 확정 vs 예상 명확 구분, 마감/조기마감 대회 화면 유지(`includeClosed: true`), 도/광역시/권역 지역 필터, 겹치는 출발지 핀 선택 팝오버 유지.
   3. **하이킹 · 트래킹 허브 (`web/src/components/hiking/`)**:
-     - 산림청 **100대 명산 100곳 전체** + 둘레길 6곳 = 총 **106개 코스** (`web/src/data/hikingTrailsData.json`, `hikingTrails.ts`).
+     - 산림청 **100대 명산 100곳 전체** + 국내 대표 **종주 코스 48곳** + **둘레길·국가숲길·해안길·섬길 트래킹 73곳** = 총 **221개 코스** (`web/src/data/hikingTrailsData.json`, `hikingTrails.ts`).
      - 외부 네이버 지도 이탈 없이 **앱 내 경사도 컬러 GPX 지도 + 고도표 실시간 연동 + 구간별 권장 코스 상세 타임라인 + 전체화면 GPX 탐색기 + Open-Meteo 실시간 산행 기상 + 원클릭 하이킹 세션 개설** 유지.
   4. **나의 아웃도어 지도 (`web/src/components/social/MyOutdoorMapHub.tsx`, `FootprintMap.tsx`)**:
      - 로드러닝 대회의 Luma 2컬럼 UI(스틸블루 히어로 + 좌측 날짜 타임라인/달력 + 우측 320px 스티키 프로필·4칸 스탯·인터랙티브 족적 지도)를 그대로 흡수한 단순·직관적 개인 아웃도어 기록 아카이브.

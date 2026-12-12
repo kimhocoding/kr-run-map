@@ -289,9 +289,17 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
             >
               <X className="h-4.5 w-4.5" />
             </button>
-            {trail.kfs_number && (
+            {trail.kfs_number ? (
               <span className="rounded-full bg-[#131517] px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
                 산림청 100대 명산 #{String(trail.kfs_number).padStart(2, "0")}
+              </span>
+            ) : trail.type === "traverse" ? (
+              <span className="rounded-full bg-[#1f3b5c] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                국내 대표 종주 코스
+              </span>
+            ) : (
+              <span className="rounded-full bg-[#0d7a48] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                트래킹 · 둘레길
               </span>
             )}
           </div>
@@ -469,7 +477,7 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
             {/* Synchronized Elevation Chart directly below Map */}
             <ElevationChart
               course={course}
-              isTrail={trail.type === "mountain"}
+              isTrail={trail.type !== "trekking"}
               onHoverPoint={handleHoverPoint}
             />
           </div>
@@ -715,7 +723,7 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
             </div>
             {relatedLogs.length === 0 ? (
               <p className="text-xs text-[#8a9099]">
-                아직 이 명산의 완등 기록이 없습니다. 첫 번째 산행 추억과 스탬프를 남겨보세요!
+                아직 이 코스의 완주 기록이 없습니다. 첫 번째 산행·트래킹 추억과 스탬프를 남겨보세요!
               </p>
             ) : (
               <div className="space-y-2">
@@ -823,7 +831,7 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
                 <div className="border-b border-black/[0.06] bg-white p-3.5">
                   <ElevationChart
                     course={course}
-                    isTrail={trail.type === "mountain"}
+                    isTrail={trail.type !== "trekking"}
                     onHoverPoint={handleHoverPoint}
                   />
                 </div>

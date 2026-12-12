@@ -16,7 +16,7 @@ import {
 } from "../types/community";
 import type { OutdoorLog } from "../types/social";
 import { isStrictlyOpenNow } from "../utils/raceUtils";
-import { HIKING_TRAILS } from "../data/hikingTrails";
+import { HIKING_TRAILS, KFS_100_COUNT, TRAVERSE_COUNT, TREKKING_COUNT } from "../data/hikingTrails";
 import { EventPoster } from "./community/EventPoster";
 
 export interface SessionTemplatePreset {
@@ -473,7 +473,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                 <div className="min-w-0">
                   <div className="text-[16px] font-bold text-[#131517]">하이킹 · 트래킹</div>
                   <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
-                    산림청 100대 명산 전체 · 총 {HIKING_TRAILS.length}개 코스 &amp; 앱 내 GPX 지도
+                    명산 {KFS_100_COUNT} · 종주 {TRAVERSE_COUNT} · 트래킹 {TREKKING_COUNT} (총 {HIKING_TRAILS.length}개 GPX)
                   </div>
                 </div>
               </div>

@@ -9,6 +9,7 @@ import {
   Mountain,
   Plus,
   RotateCcw,
+  Route,
   Search,
   Sparkles,
   Trees,
@@ -20,6 +21,9 @@ import type { LogPresetInput, OutdoorLog } from "../../types/social";
 import {
   DIFFICULTY_META,
   HIKING_TRAILS,
+  KFS_100_COUNT,
+  TRAVERSE_COUNT,
+  TREKKING_COUNT,
   buildHikingCourseData,
   type HikingDifficulty,
   type HikingTrail,
@@ -40,7 +44,7 @@ interface HikingHubProps {
   onOpenCreateLog?: (preset: LogPresetInput) => void;
 }
 
-type HikingTab = "all" | "mountain" | "trekking" | "beginner" | "bookmarks";
+type HikingTab = "all" | "mountain" | "traverse" | "trekking" | "beginner" | "bookmarks";
 type DurationBucket = "all" | "short" | "medium" | "long";
 type HikingSort =
   | "featured"
@@ -67,6 +71,8 @@ const PROVINCE_OPTIONS = [
 const METRO_OPTIONS = [
   { value: "서울", label: "서울" },
   { value: "인천", label: "인천" },
+  { value: "대전", label: "대전" },
+  { value: "세종", label: "세종" },
   { value: "대구", label: "대구" },
   { value: "부산", label: "부산" },
   { value: "울산", label: "울산" },
@@ -182,6 +188,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
     () => ({
       all: baseFiltered.length,
       mountain: baseFiltered.filter((t) => t.type === "mountain").length,
+      traverse: baseFiltered.filter((t) => t.type === "traverse").length,
       trekking: baseFiltered.filter((t) => t.type === "trekking").length,
       beginner: baseFiltered.filter((t) => t.difficulty === "beginner").length,
       bookmarks: baseFiltered.filter((t) => bookmarks.has(t.id)).length,
@@ -192,6 +199,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
   const filteredTrails = useMemo(() => {
     const list = baseFiltered.filter((t) => {
       if (activeTab === "mountain") return t.type === "mountain";
+      if (activeTab === "traverse") return t.type === "traverse";
       if (activeTab === "trekking") return t.type === "trekking";
       if (activeTab === "beginner") return t.difficulty === "beginner";
       if (activeTab === "bookmarks") return bookmarks.has(t.id);
@@ -306,7 +314,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               <Compass className="h-5 w-5" />
             </div>
             <p className="text-[18px] font-medium tracking-[-0.02em] text-white/78">
-              전국 100대 명산 · 둘레길 · 트래킹
+              전국 100대 명산 · 대표 종주 · 둘레길 · 트래킹
             </p>
             <h1 className="mt-0.5 text-[36px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[44px]">
               대한민국 하이킹 허브
@@ -317,8 +325,8 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               <span>{clockLabel}</span>
               <span className="text-white/40">·</span>
               <span>
-                산림청 100대 명산 {HIKING_TRAILS.filter((t) => t.type === "mountain").length}곳 완전체 · 둘레길{" "}
-                {HIKING_TRAILS.filter((t) => t.type === "trekking").length}곳 · 전 코스 앱 내 GPX 지도 &amp; 권장 코스 가이드
+                100대 명산 {KFS_100_COUNT}곳 · 국내 종주 {TRAVERSE_COUNT}곳 · 트래킹·둘레길{" "}
+                {TREKKING_COUNT}곳 · 전 코스 앱 내 GPX 지도
               </span>
             </div>
 
@@ -329,7 +337,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="산 이름, 지역(북한산·설악산·제주) 검색"
+                  placeholder="산·종주·둘레길 검색 (화대·올레·해파랑)"
                   className="w-full rounded-[10px] bg-white/22 py-2.5 pr-3.5 pl-9 text-[13.5px] font-medium text-white placeholder:text-white/70 backdrop-blur-xs ring-1 ring-white/15 transition focus:bg-white/28 focus:ring-white/40 focus:outline-none"
                 />
               </div>
@@ -398,6 +406,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                 [
                   { id: "all" as const, label: "전체", count: tabCounts.all, Icon: null },
                   { id: "mountain" as const, label: "100대 명산", count: tabCounts.mountain, Icon: Mountain },
+                  { id: "traverse" as const, label: "종주 코스", count: tabCounts.traverse, Icon: Route },
                   { id: "trekking" as const, label: "둘레길 · 트래킹", count: tabCounts.trekking, Icon: Trees },
                   { id: "beginner" as const, label: "초보 추천", count: tabCounts.beginner, Icon: Sparkles },
                   { id: "bookmarks" as const, label: "찜한 코스", count: tabCounts.bookmarks, Icon: Heart },
@@ -595,9 +604,17 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                       <div className="min-w-0 flex-1 space-y-1.5">
                         {/* Top Provenance Badges */}
                         <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
-                          {trail.kfs_number && (
+                          {trail.kfs_number ? (
                             <span className="rounded-[5px] bg-[#131517] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
                               100대 명산 #{String(trail.kfs_number).padStart(2, "0")}
+                            </span>
+                          ) : trail.type === "traverse" ? (
+                            <span className="rounded-[5px] bg-[#1f3b5c] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              종주 코스
+                            </span>
+                          ) : (
+                            <span className="rounded-[5px] bg-[#0d7a48] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              트래킹·둘레길
                             </span>
                           )}
                           <span className={`rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-bold ${diff.bg} ${diff.text}`}>
@@ -699,8 +716,8 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                 대한민국 하이킹 가이드
               </h3>
               <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#6b707a]">
-                <strong>산림청 100대 명산 전체</strong>의 앱 내 GPX 지도, 경사도 고도표, 구간별
-                권장 코스 가이드와 실시간 기상을 한 화면에서 바로 확인하세요.
+                <strong>산림청 100대 명산·국내 대표 종주·전국 둘레길</strong>의 앱 내 GPX 지도,
+                경사도 고도표, 구간별 권장 코스 가이드와 실시간 기상을 한 화면에서 확인하세요.
               </p>
 
               {/* Clickable 4-Metric Strip */}
@@ -709,8 +726,8 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                   [
                     { id: "all" as const, label: "전체", count: tabCounts.all, color: "text-[#131517]" },
                     { id: "mountain" as const, label: "명산", count: tabCounts.mountain, color: "text-[#0d7a48]" },
+                    { id: "traverse" as const, label: "종주", count: tabCounts.traverse, color: "text-[#1f3b5c]" },
                     { id: "trekking" as const, label: "트래킹", count: tabCounts.trekking, color: "text-[#1d63dc]" },
-                    { id: "beginner" as const, label: "초보추천", count: tabCounts.beginner, color: "text-amber-700" },
                   ] as const
                 ).map((m) => (
                   <button
