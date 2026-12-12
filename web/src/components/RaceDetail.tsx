@@ -12,7 +12,9 @@ import {
   Heart,
   Map as MapIcon,
   MapPin,
+  Medal,
   Navigation,
+  Plus,
   Route,
   Share2,
   ShieldCheck,
@@ -22,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import type { CourseData, RaceEdition } from "../types/race";
+import type { LogPresetInput, OutdoorLog } from "../types/social";
 import {
   STATUS_META,
   buildNaverDirectionsUrl,
@@ -45,11 +48,14 @@ interface RaceDetailProps {
   activeCourse: CourseData | null;
   courseLoading: boolean;
   isBookmarked: boolean;
+  relatedLogs?: OutdoorLog[];
   onToggleBookmark: (id: string) => void;
   onHoverCoursePoint: (pt: { lat: number; lng: number; ele: number; km: number } | null) => void;
   onClose: () => void;
   onOpenReportModal: (race: RaceEdition) => void;
   onJumpToMap?: () => void;
+  onSelectLog?: (log: OutdoorLog) => void;
+  onCreateLogFromRace?: (preset: LogPresetInput) => void;
 }
 
 export const RaceDetail: React.FC<RaceDetailProps> = ({
@@ -59,11 +65,14 @@ export const RaceDetail: React.FC<RaceDetailProps> = ({
   activeCourse,
   courseLoading,
   isBookmarked,
+  relatedLogs = [],
   onToggleBookmark,
   onHoverCoursePoint,
   onClose,
   onOpenReportModal,
   onJumpToMap,
+  onSelectLog,
+  onCreateLogFromRace,
 }) => {
   const [icsMenuOpen, setIcsMenuOpen] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
@@ -551,6 +560,73 @@ export const RaceDetail: React.FC<RaceDetailProps> = ({
               </span>
               <ArrowRight className="h-4 w-4 text-[#8a9099]" />
             </button>
+          )}
+        </div>
+
+        {/* Race Finish Logs & Footprint Recording */}
+        <div className="rounded-[14px] border border-black/[0.07] bg-white p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#131517]">
+              <Medal className="h-3.5 w-3.5 text-[#1d63dc]" />
+              <span>이 대회 완주 기록 · 후기 ({relatedLogs.length})</span>
+            </span>
+            {onCreateLogFromRace && (
+              <button
+                type="button"
+                onClick={() =>
+                  onCreateLogFromRace({
+                    entry_kind: "race",
+                    activity_type: isTrail ? "trail" : "running",
+                    activity_date: race.event_date.slice(0, 10),
+                    title: `${race.name} 완주`,
+                    region: race.location.region,
+                    city: race.location.city,
+                    place_name: race.location.venue,
+                    lat: race.location.lat,
+                    lng: race.location.lng,
+                    distance_km: currentDist?.km ?? null,
+                    elevation_gain_m: currentDist?.elevation_gain_m ?? null,
+                    linked_race_id: race.id,
+                    linked_race_series_id: race.series_id || race.id,
+                    linked_race_name: race.name,
+                    linked_race_category: isTrail ? "trail" : "road",
+                    cover_theme: isTrail ? "forest" : "midnight",
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-full bg-[#e8f1fd] px-2.5 py-1 text-[11px] font-bold text-[#1d63dc] hover:bg-[#d7e6fc]"
+              >
+                <Plus className="h-3 w-3" />
+                <span>내 완주 기록 남기기</span>
+              </button>
+            )}
+          </div>
+          {relatedLogs.length === 0 ? (
+            <p className="text-xs text-[#8a9099]">
+              과거 이 대회를 완주하셨다면 기록을 남겨 내 족적 지도에 메달을 추가해 보세요!
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {relatedLogs.slice(0, 4).map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => onSelectLog?.(l)}
+                  className="flex w-full items-center justify-between gap-2 rounded-[10px] border border-black/[0.06] bg-[#fafbfc] px-3 py-2 text-left transition hover:border-black/20 hover:bg-white"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-bold text-[#131517]">{l.title}</div>
+                    <div className="text-[11px] text-[#7d828c] tabular-nums">
+                      {l.user?.display_name || "러너"} · {l.activity_date}
+                    </div>
+                  </div>
+                  {l.finish_time_text && (
+                    <span className="shrink-0 rounded bg-[#e8f1fd] px-1.5 py-0.5 text-[11px] font-extrabold text-[#1d63dc] tabular-nums">
+                      {l.finish_time_text}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
           )}
         </div>
 

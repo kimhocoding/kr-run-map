@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type { CommunityEvent } from "../../types/community";
+import type { LogPresetInput, OutdoorLog } from "../../types/social";
 import {
   DIFFICULTY_META,
   HIKING_TRAILS,
@@ -32,8 +33,11 @@ import { HikingDetail } from "./HikingDetail";
 interface HikingHubProps {
   clockLabel: string;
   hikingSessions: CommunityEvent[];
+  outdoorLogs?: OutdoorLog[];
   onOpenCreateSession: (template?: SessionTemplatePreset) => void;
   onSelectSession: (ev: CommunityEvent) => void;
+  onSelectLog?: (log: OutdoorLog) => void;
+  onOpenCreateLog?: (preset: LogPresetInput) => void;
 }
 
 type HikingTab = "all" | "mountain" | "trekking" | "beginner" | "bookmarks";
@@ -83,8 +87,11 @@ function loadBookmarks(): Set<string> {
 export const HikingHub: React.FC<HikingHubProps> = ({
   clockLabel,
   hikingSessions,
+  outdoorLogs = [],
   onOpenCreateSession,
   onSelectSession,
+  onSelectLog,
+  onOpenCreateLog,
 }) => {
   const [activeTab, setActiveTab] = useState<HikingTab>("all");
   const [regionFilter, setRegionFilter] = useState("all");
@@ -823,6 +830,9 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               trail={selectedTrail}
               course={activeCourse}
               relatedSessions={relatedSessions}
+              relatedLogs={outdoorLogs.filter(
+                (l) => l.linked_trail_id === selectedTrail.id && l.visibility === "public"
+              )}
               isBookmarked={bookmarks.has(selectedTrail.id)}
               onToggleBookmark={() => toggleBookmark(selectedTrail.id)}
               onHoverCoursePoint={setHoverCoursePoint}
@@ -833,6 +843,14 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               onSelectSession={(ev) => {
                 handleCloseDetail();
                 onSelectSession(ev);
+              }}
+              onSelectLog={(log) => {
+                handleCloseDetail();
+                onSelectLog?.(log);
+              }}
+              onCreateLogFromTrail={(preset) => {
+                handleCloseDetail();
+                onOpenCreateLog?.(preset);
               }}
               onClose={handleCloseDetail}
             />

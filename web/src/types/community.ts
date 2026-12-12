@@ -10,6 +10,10 @@ export interface UserProfile {
   avatar_url?: string | null;
   bio?: string | null;
   preferred_pace?: string | null;
+  home_region?: string | null;
+  pr_summary?: string | null;
+  instagram_handle?: string | null;
+  strava_url?: string | null;
   is_demo?: boolean;
 }
 

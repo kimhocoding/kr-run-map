@@ -1,8 +1,11 @@
 import React, { useMemo } from "react";
 import {
   ArrowRight,
+  BookOpen,
+  Calendar,
   Compass,
   Footprints,
+  Heart,
   Mountain,
   Plus,
   Users,
@@ -13,6 +16,7 @@ import {
   type ActivityType,
   type CommunityEvent,
 } from "../types/community";
+import { ENTRY_KIND_META, type LogPresetInput, type OutdoorLog } from "../types/social";
 import { isStrictlyOpenNow } from "../utils/raceUtils";
 import { HIKING_TRAILS } from "../data/hikingTrails";
 import { EventPoster } from "./community/EventPoster";
@@ -98,12 +102,17 @@ export const QUICK_SESSION_TEMPLATES: SessionTemplatePreset[] = [
 interface DashboardHomeProps {
   events: CommunityEvent[];
   races: RaceEdition[];
+  outdoorLogs: OutdoorLog[];
   onNavigateSessions: () => void;
   onNavigateRoadRaces: () => void;
   onNavigateTrailRaces: () => void;
   onNavigateHiking: () => void;
+  onNavigateFeed: () => void;
+  onOpenMyLogbook: () => void;
   onSelectSession: (ev: CommunityEvent) => void;
+  onSelectLog: (log: OutdoorLog) => void;
   onOpenCreateSession: (template?: SessionTemplatePreset) => void;
+  onOpenCreateLog: (preset?: LogPresetInput) => void;
 }
 
 function formatCompactSessionDate(iso: string): string {
@@ -120,16 +129,26 @@ function formatCompactSessionDate(iso: string): string {
 export const DashboardHome: React.FC<DashboardHomeProps> = ({
   events,
   races,
+  outdoorLogs,
   onNavigateSessions,
   onNavigateRoadRaces,
   onNavigateTrailRaces,
   onNavigateHiking,
+  onNavigateFeed,
+  onOpenMyLogbook,
   onSelectSession,
+  onSelectLog,
   onOpenCreateSession,
+  onOpenCreateLog,
 }) => {
   const activeSessions = useMemo(
     () => events.filter((e) => e.status !== "cancelled"),
     [events]
+  );
+
+  const recentPublicLogs = useMemo(
+    () => outdoorLogs.filter((l) => l.visibility === "public").slice(0, 4),
+    [outdoorLogs]
   );
 
   const raceStats = useMemo(() => {
@@ -462,6 +481,117 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
               <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
             </button>
           </div>
+        </section>
+
+        {/* SECTION 3: 아웃도어 로그북 (SNS 피드 · 날짜별 캘린더 · 족적 지도) */}
+        <section>
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-[22px] font-bold tracking-[-0.025em] text-[#131517] sm:text-[24px]">
+                아웃도어 로그북
+              </h2>
+              <p className="mt-0.5 text-[13.5px] text-[#7d828c]">
+                날짜별 러닝·등산 추억과 과거 완주 대회를 사진 캘린더와 족적 지도로 기록하고 공유하세요.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onOpenMyLogbook}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#131517] ring-1 ring-black/[0.08] transition hover:bg-[#f2f4f7]"
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>내 캘린더 · 족적</span>
+              </button>
+              <button
+                type="button"
+                onClick={onNavigateFeed}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#eceef1] px-3.5 py-1.5 text-xs font-bold text-[#3c4149] transition hover:bg-[#e2e5ea] hover:text-[#131517]"
+              >
+                <span>피드 전체 보기</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Featured Logbook Entry Banner */}
+          <div className="mb-4 flex flex-col items-start justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 shadow-[0_1px_3px_rgba(19,21,23,0.03)] sm:flex-row sm:items-center">
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-rose-50 text-rose-600">
+                <BookOpen className="h-5.5 w-5.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[16px] font-bold text-[#131517]">
+                  나의 아웃도어 추억 · 완주 대회 족적 지도
+                </div>
+                <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
+                  전체 공개 기록 {outdoorLogs.filter((l) => l.visibility === "public").length}개 ·
+                  과거 마라톤·트레일 대회 &amp; 100대 명산 스탬프 자동 집계
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenCreateLog()}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#131517] px-4 py-2 text-xs font-bold text-white transition hover:bg-black active:scale-95"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>기록 남기기</span>
+            </button>
+          </div>
+
+          {recentPublicLogs.length > 0 && (
+            <div className="grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2">
+              {recentPublicLogs.map((log) => {
+                const kindMeta = ENTRY_KIND_META[log.entry_kind];
+                return (
+                  <button
+                    key={log.id}
+                    type="button"
+                    onClick={() => onSelectLog(log)}
+                    className="group flex items-start gap-3.5 rounded-[14px] p-2 -mx-2 text-left transition hover:bg-white hover:shadow-[0_4px_18px_rgba(19,21,23,0.05)]"
+                  >
+                    <EventPoster
+                      activityType={log.activity_type}
+                      coverTheme={log.cover_theme}
+                      coverImageUrl={log.photos[0] || null}
+                      footerLabel={log.activity_date.slice(5).replace("-", ".")}
+                      distanceKm={log.distance_km}
+                      region={log.region}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1 py-0.5">
+                      <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#7d828c] tabular-nums">
+                        <span
+                          className={`rounded px-1.5 py-0.2 text-[10.5px] font-bold ${kindMeta.badgeBg} ${kindMeta.badgeText}`}
+                        >
+                          {kindMeta.shortLabel}
+                        </span>
+                        <span>{log.activity_date.replaceAll("-", ".")}</span>
+                        <span>·</span>
+                        <span className="truncate">{log.user?.display_name || "러너"}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[15px] font-bold tracking-[-0.015em] text-[#131517] group-hover:text-black">
+                        {log.title}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[12px] text-[#7d828c] tabular-nums">
+                        <span className="truncate">
+                          {log.distance_km ? `${log.distance_km}km` : log.place_name}
+                          {log.finish_time_text ? ` · ${log.finish_time_text}` : ""}
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-0.5 text-[#8a9099]">
+                          <Heart className="h-3 w-3" />
+                          {log.likes_user_ids.length}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
     </div>

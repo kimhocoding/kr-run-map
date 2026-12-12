@@ -45,5 +45,9 @@
   3. **하이킹 · 트래킹 허브 (`web/src/components/hiking/`)**:
      - 산림청 **100대 명산 100곳 전체** + 둘레길 6곳 = 총 **106개 코스** (`web/src/data/hikingTrailsData.json`, `hikingTrails.ts`).
      - 외부 네이버 지도 이탈 없이 **앱 내 경사도 컬러 GPX 지도 + 고도표 실시간 연동 + 구간별 권장 코스 상세 타임라인 + 전체화면 GPX 탐색기 + Open-Meteo 실시간 산행 기상 + 원클릭 하이킹 세션 개설** 유지.
-  4. **무비용($0/월) 원칙**:
+  4. **아웃도어 로그북 SNS (`web/src/components/social/`, `web/src/services/socialService.ts`)**:
+     - Supabase 테이블(`outdoor_logs`, `log_likes`, `log_comments`, `user_follows`) + Storage 버킷(`outdoor-photos`, 브라우저 Canvas WebP 자동 압축 업로드).
+     - 날짜별 사진 캘린더 + Luma 세로 타임라인 + **과거·현재 마라톤/트레일 대회(`race-catalog.json` 1,297개 + 직접 입력) & 100대 명산 통합 족적 지도 & 스탬프 보드**.
+     - 공개 프로필(`?user=<id>`), 세션 상세 내 호스트 신뢰 카드 & 세션 후기 자동 묶음, 응원/댓글/팔로우, 인스타 1:1 & 9:16 공유 카드 PNG 저장.
+  5. **무비용($0/월) 원칙**:
      - GitHub Pages + GitHub Actions + Supabase Free + OpenFreeMap + Open-Meteo 구조 유지.
