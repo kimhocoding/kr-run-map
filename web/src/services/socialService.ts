@@ -212,7 +212,7 @@ function saveDemoFollows(list: FollowRelation[]): void {
 export async function uploadOutdoorPhoto(
   file: File,
   userId: string,
-  folder: "logs" | "avatars" = "logs"
+  folder: "logs" | "avatars" | "sessions" = "logs"
 ): Promise<string> {
   const maxDim = folder === "avatars" ? 420 : 1280;
   const compressed = await compressImageFile(file, { maxDim, quality: 0.82 });

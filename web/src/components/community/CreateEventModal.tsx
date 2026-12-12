@@ -1,14 +1,22 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  ArrowRight,
   Calendar,
+  Check,
+  ChevronDown,
   Compass,
   Footprints,
+  Gauge,
   Image as ImageIcon,
   Link as LinkIcon,
+  Loader2,
   MapPin,
   Mountain,
+  Ruler,
   ShieldCheck,
+  SlidersHorizontal,
   Trees,
+  TrendingUp,
   Users,
   Wallet,
   X,
@@ -26,8 +34,10 @@ import {
   REGION_DEFAULT_COORDS,
   createCommunityEvent,
 } from "../../services/communityService";
+import { uploadOutdoorPhoto } from "../../services/socialService";
 import { EventPoster } from "./EventPoster";
-import type { SessionTemplatePreset } from "../DashboardHome";
+import { MiniLocationMap } from "../common/MiniLocationMap";
+import { QUICK_SESSION_TEMPLATES, type SessionTemplatePreset } from "../DashboardHome";
 
 interface CreateEventModalProps {
   open: boolean;
@@ -58,6 +68,12 @@ const REGIONS = [
   "제주",
 ];
 
+const QUICK_CHIPS = [
+  { label: "한강 이지런", idx: 0 },
+  { label: "북한산 트레일", idx: 1 },
+  { label: "일출 하이킹", idx: 2 },
+];
+
 function defaultDateStr(daysAhead = 3): string {
   const d = new Date();
   d.setDate(d.getDate() + daysAhead);
@@ -77,7 +93,8 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   const [activityType, setActivityType] = useState<ActivityType>("running");
   const [coverTheme, setCoverTheme] = useState("midnight");
   const [coverImageUrl, setCoverImageUrl] = useState("");
-  const [showImageInput, setShowImageInput] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [showUrlInput, setShowUrlInput] = useState(false);
 
   const [dateStr, setDateStr] = useState(() => defaultDateStr(3));
   const [startTime, setStartTime] = useState("07:30");
@@ -88,11 +105,14 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   const [venue, setVenue] = useState("");
   const [lat, setLat] = useState(37.5103);
   const [lng, setLng] = useState(126.996);
+  const [showSpotPresets, setShowSpotPresets] = useState(false);
 
   const [distanceKm, setDistanceKm] = useState("10");
   const [elevationGain, setElevationGain] = useState("");
   const [paceOrLevel, setPaceOrLevel] = useState("");
   const [capacity, setCapacity] = useState("12");
+
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [requireApproval, setRequireApproval] = useState(false);
   const [feeKrw, setFeeKrw] = useState("0");
   const [openChatUrl, setOpenChatUrl] = useState("");
@@ -101,21 +121,31 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open || !initialPreset) return;
-    setTitle(initialPreset.title);
-    setActivityType(initialPreset.activity_type);
-    setCoverTheme(initialPreset.cover_theme);
+  const coverFileRef = useRef<HTMLInputElement | null>(null);
+
+  const applyTemplatePreset = (tpl: SessionTemplatePreset) => {
+    setTitle(tpl.title);
+    setActivityType(tpl.activity_type);
+    setCoverTheme(tpl.cover_theme);
     setCoverImageUrl("");
-    setRegion(initialPreset.region);
-    setCity(initialPreset.city);
-    setVenue(initialPreset.venue);
-    setLat(initialPreset.lat);
-    setLng(initialPreset.lng);
-    setDistanceKm(String(initialPreset.distance_km));
-    setElevationGain(initialPreset.elevation_gain_m ? String(initialPreset.elevation_gain_m) : "");
-    setPaceOrLevel(initialPreset.pace_or_level);
-    setDescription(initialPreset.description);
+    setRegion(tpl.region);
+    setCity(tpl.city);
+    setVenue(tpl.venue);
+    setLat(tpl.lat);
+    setLng(tpl.lng);
+    setDistanceKm(String(tpl.distance_km));
+    setElevationGain(tpl.elevation_gain_m ? String(tpl.elevation_gain_m) : "");
+    setPaceOrLevel(tpl.pace_or_level);
+    setDescription(tpl.description);
+    setError(null);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    if (initialPreset) {
+      applyTemplatePreset(initialPreset);
+    }
   }, [open, initialPreset]);
 
   if (!open) return null;
@@ -140,12 +170,33 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
     }
   };
 
-  const handleApplyPreset = (preset: (typeof QUICK_SPOT_PRESETS)[number]) => {
+  const handleApplySpotPreset = (preset: (typeof QUICK_SPOT_PRESETS)[number]) => {
     setRegion(preset.region);
     setCity(preset.city);
     setVenue(preset.venue);
     setLat(preset.lat);
     setLng(preset.lng);
+    setShowSpotPresets(false);
+  };
+
+  const handleUploadCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!user) {
+      onRequireLogin();
+      return;
+    }
+    setUploadingCover(true);
+    setError(null);
+    try {
+      const url = await uploadOutdoorPhoto(file, user.id, "sessions");
+      setCoverImageUrl(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "커버 이미지 업로드 중 오류가 발생했습니다.");
+    } finally {
+      setUploadingCover(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -155,11 +206,11 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
       return;
     }
     if (title.trim().length < 2) {
-      setError("모임 이름을 2글자 이상 입력해 주세요.");
+      setError("세션 이름을 2글자 이상 입력해 주세요.");
       return;
     }
     if (!venue.trim()) {
-      setError("집결 장소(출발지)를 입력하거나 아래 인기 코스에서 선택해 주세요.");
+      setError("집결지(출발지)를 입력하거나 인기 코스에서 선택해 주세요.");
       return;
     }
 
@@ -184,7 +235,7 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
         fee_krw: Math.max(0, Number(feeKrw) || 0),
         description:
           description.trim() ||
-          `${region} ${venue.trim()}에서 함께하는 ${ACTIVITY_META[activityType].label} 모임입니다.`,
+          `${region} ${venue.trim()}에서 함께하는 ${ACTIVITY_META[activityType].label} 세션입니다.`,
         open_chat_url: openChatUrl.trim() || null,
         cover_theme: coverTheme,
         cover_image_url: coverImageUrl.trim() || null,
@@ -192,125 +243,179 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
       const created = await createCommunityEvent(payload, user);
       onCreated(created);
       onClose();
-      // Reset basic fields for next time
       setTitle("");
       setVenue("");
       setDescription("");
+      setCoverImageUrl("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "모임 생성 중 오류가 발생했습니다.");
+      setError(err instanceof Error ? err.message : "세션 생성 중 오류가 발생했습니다.");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const hasAdvancedValues = requireApproval || Number(feeKrw) > 0 || Boolean(openChatUrl.trim());
+
   return (
-    <div className="fixed inset-0 z-[950] flex items-center justify-center bg-black/45 p-3 sm:p-5 backdrop-blur-[2px]">
-      <div className="relative flex max-h-[92dvh] w-full max-w-[880px] flex-col overflow-hidden rounded-[22px] border border-black/[0.08] bg-[#f7f8f9] shadow-2xl">
-        {/* Top Studio Bar */}
-        <div className="flex shrink-0 items-center justify-between border-b border-black/[0.07] bg-white px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <span className="text-[15px] font-bold tracking-[-0.02em] text-[#131517]">
-              새 모임 만들기
-            </span>
-            <span className="rounded-full bg-[#eceef1] px-2 py-0.5 text-[11px] font-semibold text-[#5f6570]">
-              러닝 · 트레일 · 하이킹 · 트래킹
-            </span>
+    <div
+      className="fixed inset-0 z-[950] flex items-center justify-center bg-black/42 p-3 sm:p-5 backdrop-blur-[4px]"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative flex max-h-[92dvh] w-full max-w-[920px] flex-col overflow-hidden rounded-[24px] border border-black/[0.08] bg-white shadow-[0_24px_80px_rgba(19,21,23,0.22)]"
+      >
+        <input
+          ref={coverFileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleUploadCoverFile}
+        />
+
+        {/* 1. Minimal Studio Top Bar with Quick Templates (Mockup 2 Signature) */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] px-5 py-3.5 sm:px-6">
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#f5f6f8] px-3 py-1 text-[12.5px] font-bold text-[#131517]">
+            <span className="h-2 w-2 rounded-full bg-[#0d7a48]" />
+            <span>새 세션 만들기</span>
           </div>
+
+          {/* Center Quick 1-Click Template Chips */}
+          <div className="hidden items-center gap-1.5 md:flex">
+            {QUICK_CHIPS.map((c) => {
+              const tpl = QUICK_SESSION_TEMPLATES[c.idx];
+              if (!tpl) return null;
+              return (
+                <button
+                  key={c.label}
+                  type="button"
+                  onClick={() => applyTemplatePreset(tpl)}
+                  className="rounded-full border border-black/[0.08] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#4b525c] transition hover:border-black/25 hover:bg-[#f7f8f9] hover:text-[#131517]"
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="rounded-full p-1.5 text-[#7d828c] transition hover:bg-[#f0f1f4] hover:text-[#131517]"
+            className="rounded-full p-1.5 text-[#7d828c] transition hover:bg-[#f2f4f7] hover:text-[#131517]"
           >
             <X className="h-4.5 w-4.5" />
           </button>
         </div>
 
-        {/* Luma 2-Column Event Studio Body */}
+        {/* 2. Luma + Heylo 2-Column Studio Body */}
         <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-[270px_1fr]">
-            {/* Left Column: Live Cover Poster Preview + Theme Swatches */}
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-[310px_1fr] md:gap-7">
+            {/* LEFT COLUMN: LIVE POSTER PREVIEW + SWATCHES + LIVE MINI-MAP */}
             <div className="space-y-3.5">
-              <EventPoster
-                title={title}
-                activityType={activityType}
-                coverTheme={coverTheme}
-                coverImageUrl={coverImageUrl.trim() || null}
-                startAt={startIso}
-                distanceKm={parsedDist}
-                region={region}
-                size="studio"
-              />
-
-              {/* Theme Picker */}
-              <div className="rounded-[14px] border border-black/[0.07] bg-white p-3">
-                <div className="mb-2 flex items-center justify-between text-[11.5px] font-bold text-[#3c4149]">
-                  <span>포스터 테마</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowImageInput((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1d63dc] hover:underline"
-                  >
-                    <ImageIcon className="h-3 w-3" />
-                    <span>이미지 URL</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-6 gap-1.5">
-                  {COVER_THEMES.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      title={t.name}
-                      onClick={() => {
-                        setCoverTheme(t.id);
-                        setCoverImageUrl("");
-                      }}
-                      className={`h-8 w-full rounded-[8px] transition ${
-                        coverTheme === t.id && !coverImageUrl
-                          ? "ring-2 ring-[#131517] ring-offset-2"
-                          : "opacity-85 hover:opacity-100"
-                      }`}
-                      style={{ background: t.bg }}
-                    />
-                  ))}
-                </div>
-
-                {showImageInput && (
-                  <input
-                    type="url"
-                    value={coverImageUrl}
-                    onChange={(e) => setCoverImageUrl(e.target.value)}
-                    placeholder="https://... (선택 커버 이미지 URL)"
-                    className="mt-2.5 w-full rounded-[8px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-1.5 text-xs text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
-                  />
-                )}
+              {/* Live Square Event Poster with Floating Cover Action */}
+              <div className="relative">
+                <EventPoster
+                  title={title || "세션 이름이 여기에 표시됩니다"}
+                  activityType={activityType}
+                  coverTheme={coverTheme}
+                  coverImageUrl={coverImageUrl.trim() || null}
+                  startAt={startIso}
+                  distanceKm={parsedDist}
+                  region={region}
+                  footerLabel={parsedEle ? `D+${parsedEle}m` : undefined}
+                  size="studio"
+                />
+                <button
+                  type="button"
+                  onClick={() => coverFileRef.current?.click()}
+                  disabled={uploadingCover}
+                  className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[11.5px] font-bold text-white backdrop-blur-md transition hover:bg-black/80"
+                >
+                  {uploadingCover ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ImageIcon className="h-3.5 w-3.5" />
+                  )}
+                  <span>{uploadingCover ? "업로드 중..." : "커버 변경"}</span>
+                </button>
               </div>
 
-              {/* Host Card */}
-              <div className="rounded-[14px] border border-black/[0.07] bg-white p-3 text-xs">
-                <div className="text-[11px] font-semibold text-[#8a9099]">호스트</div>
-                <div className="mt-1 flex items-center justify-between">
-                  <span className="font-bold text-[#131517]">
-                    {user ? user.display_name : "로그인이 필요합니다"}
-                  </span>
-                  {!user && (
-                    <button
-                      type="button"
-                      onClick={onRequireLogin}
-                      className="rounded-[7px] bg-[#131517] px-2.5 py-1 text-[11px] font-bold text-white"
-                    >
-                      로그인
-                    </button>
-                  )}
+              {/* Clean Theme Swatches + Image URL Toggle */}
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="flex items-center gap-2">
+                  {COVER_THEMES.map((t) => {
+                    const active = coverTheme === t.id && !coverImageUrl;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        title={t.name}
+                        onClick={() => {
+                          setCoverTheme(t.id);
+                          setCoverImageUrl("");
+                        }}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
+                          active
+                            ? "ring-2 ring-[#131517] ring-offset-2 scale-105"
+                            : "opacity-85 hover:opacity-100"
+                        }`}
+                        style={{ background: t.bg }}
+                      >
+                        {active && <Check className="h-3.5 w-3.5 text-white" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowUrlInput((v) => !v)}
+                  title="이미지 주소로 커버 설정"
+                  className={`flex h-7 w-7 items-center justify-center rounded-[8px] border transition ${
+                    showUrlInput || coverImageUrl
+                      ? "border-[#131517] bg-[#131517] text-white"
+                      : "border-black/[0.1] bg-[#f7f8f9] text-[#5f6570] hover:text-[#131517]"
+                  }`}
+                >
+                  <LinkIcon className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {showUrlInput && (
+                <input
+                  type="url"
+                  value={coverImageUrl}
+                  onChange={(e) => setCoverImageUrl(e.target.value)}
+                  placeholder="https://... 커버 이미지 URL"
+                  className="w-full rounded-[10px] border border-black/[0.1] bg-[#f7f8f9] px-3 py-2 text-xs text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
+                />
+              )}
+
+              {/* Live Clickable Meeting Point Mini-Map (Mockup 2 Signature) */}
+              <div className="relative overflow-hidden rounded-[16px] ring-1 ring-black/[0.08]">
+                <MiniLocationMap
+                  lat={lat}
+                  lng={lng}
+                  zoom={12}
+                  pinColor="#e11d48"
+                  onPickLatLng={(nextLat, nextLng) => {
+                    setLat(nextLat);
+                    setLng(nextLng);
+                  }}
+                  className="h-[155px] w-full"
+                />
+                <div className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10.5px] font-bold text-[#131517] shadow-xs backdrop-blur-xs">
+                  <MapPin className="h-3 w-3 text-[#e11d48]" />
+                  <span>지도 클릭으로 핀 조정</span>
                 </div>
               </div>
             </div>
 
-            {/* Right Column: Luma Clean Stacked Event Editor */}
-            <div className="space-y-4">
-              {/* Activity Type Selector */}
-              <div className="grid grid-cols-4 gap-1.5 rounded-[12px] border border-black/[0.07] bg-white p-1">
+            {/* RIGHT COLUMN: BORDERLESS LUMA + HEYLO INLINE COMPOSER */}
+            <div className="flex flex-col space-y-4">
+              {/* 1. Activity Type Pills */}
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
                     { id: "running" as const, label: "러닝", Icon: Footprints },
@@ -325,10 +430,10 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                       key={id}
                       type="button"
                       onClick={() => handleSelectActivity(id)}
-                      className={`flex items-center justify-center gap-1 rounded-[9px] py-2 text-xs font-bold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-bold transition ${
                         active
                           ? "bg-[#131517] text-white shadow-xs"
-                          : "text-[#5f6570] hover:bg-[#f7f8f9] hover:text-[#131517]"
+                          : "bg-[#f3f4f6] text-[#5f6570] hover:bg-[#e7e9ee] hover:text-[#131517]"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -338,118 +443,123 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                 })}
               </div>
 
-              {/* Large Luma Inline Event Title */}
+              {/* 2. Large Borderless Luma Inline Event Title */}
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="모임 이름 (예: 토요일 새벽 반포한강 10K 이지런)"
-                className="w-full rounded-[14px] border border-black/[0.08] bg-white px-4 py-3.5 text-[20px] font-bold tracking-[-0.02em] text-[#131517] placeholder:text-[#a6acb6] focus:border-[#131517] focus:outline-none"
+                placeholder="세션 이름 (예: 북한산성 ~ 백운대 14K 트레일)"
+                className="w-full bg-transparent text-[22px] font-extrabold leading-tight tracking-[-0.025em] text-[#131517] placeholder:text-[#b4bac4] focus:outline-none sm:text-[25px]"
               />
 
-              {/* Date & Time Card */}
-              <div className="rounded-[14px] border border-black/[0.07] bg-white p-3.5 space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#3c4149]">
-                  <Calendar className="h-3.5 w-3.5 text-[#7d828c]" />
-                  <span>일정 및 시간</span>
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#7d828c]">
-                      날짜
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={dateStr}
-                      onChange={(e) => setDateStr(e.target.value)}
-                      className="w-full rounded-[9px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-2 text-xs font-semibold text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
-                    />
+              {/* 3. Luma Grouped Start Time & Location Card */}
+              <div className="divide-y divide-black/[0.06] rounded-[16px] bg-[#f5f6f8]">
+                {/* Row 1: Date & Time */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <Calendar className="h-4 w-4 shrink-0 text-[#6b707a]" />
+                    <div>
+                      <div className="text-[10.5px] font-semibold text-[#7d828c]">시작</div>
+                      <input
+                        type="date"
+                        required
+                        value={dateStr}
+                        onChange={(e) => setDateStr(e.target.value)}
+                        className="bg-transparent text-[13.5px] font-bold tabular-nums text-[#131517] focus:outline-none cursor-pointer"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#7d828c]">
-                      시작 시간
-                    </label>
+
+                  <div className="flex items-center gap-1.5 tabular-nums">
                     <input
                       type="time"
                       required
                       value={startTime}
                       onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full rounded-[9px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-2 text-xs font-semibold text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
+                      aria-label="시작 시간"
+                      className="rounded-[9px] bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-[#131517] ring-1 ring-black/[0.06] focus:ring-[#131517] focus:outline-none"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-[#7d828c]">
-                      종료 예상
-                    </label>
+                    <span className="text-xs font-semibold text-[#9aa0a8]">~</span>
                     <input
                       type="time"
                       value={endTime}
                       onChange={(e) => setEndTime(e.target.value)}
-                      className="w-full rounded-[9px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-2 text-xs font-semibold text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
+                      aria-label="종료 예상 시간"
+                      className="rounded-[9px] bg-white px-2.5 py-1.5 text-[12.5px] font-semibold text-[#5f6570] ring-1 ring-black/[0.06] focus:ring-[#131517] focus:outline-none"
                     />
                   </div>
                 </div>
-              </div>
 
-              {/* Location Card with Quick Spot Presets */}
-              <div className="rounded-[14px] border border-black/[0.07] bg-white p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#3c4149]">
-                    <MapPin className="h-3.5 w-3.5 text-[#7d828c]" />
-                    <span>집결 위치</span>
+                {/* Row 2: Meeting Location */}
+                <div className="px-4 py-3 space-y-2">
+                  <div className="flex items-center gap-2.5">
+                    <MapPin className="h-4 w-4 shrink-0 text-[#6b707a]" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-semibold text-[#7d828c]">집결지</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowSpotPresets((v) => !v)}
+                          className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#4f46e5] hover:underline"
+                        >
+                          <span>인기 코스 선택</span>
+                          <ChevronDown
+                            className={`h-3 w-3 transition-transform ${
+                              showSpotPresets ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2">
+                        <select
+                          value={region}
+                          onChange={(e) => handleRegionChange(e.target.value)}
+                          aria-label="지역"
+                          className="shrink-0 rounded-[7px] bg-white px-2 py-1 text-xs font-bold text-[#131517] ring-1 ring-black/[0.07] focus:outline-none"
+                        >
+                          {REGIONS.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          required
+                          value={venue}
+                          onChange={(e) => setVenue(e.target.value)}
+                          placeholder="출발지 입력 (예: 반포한강공원 달빛광장 편의점 앞)"
+                          className="min-w-0 flex-1 bg-transparent text-[13.5px] font-bold text-[#131517] placeholder:font-medium placeholder:text-[#9aa0a8] focus:outline-none"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <span className="text-[10.5px] font-medium text-[#8a9099] tabular-nums">
-                    지도 좌표 {lat.toFixed(3)}, {lng.toFixed(3)}
-                  </span>
-                </div>
 
-                <div className="grid grid-cols-[100px_1fr] gap-2">
-                  <select
-                    value={region}
-                    onChange={(e) => handleRegionChange(e.target.value)}
-                    className="rounded-[9px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-2 text-xs font-semibold text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
-                  >
-                    {REGIONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    required
-                    value={venue}
-                    onChange={(e) => setVenue(e.target.value)}
-                    placeholder="집결 장소 (예: 반포한강공원 달빛광장 편의점 앞)"
-                    className="w-full rounded-[9px] border border-black/[0.1] bg-[#f7f8f9] px-3 py-2 text-xs font-semibold text-[#131517] placeholder:text-[#9aa0a8] focus:border-[#131517] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex flex-wrap gap-1 pt-0.5">
-                  <span className="mr-1 self-center text-[10.5px] font-semibold text-[#8a9099]">
-                    인기 코스:
-                  </span>
-                  {QUICK_SPOT_PRESETS.slice(0, 8).map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => handleApplyPreset(p)}
-                      className="rounded-full border border-black/[0.07] bg-[#f7f8f9] px-2 py-0.5 text-[11px] font-semibold text-[#4b525c] transition hover:border-black/20 hover:bg-[#eceef1] hover:text-[#131517]"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
+                  {showSpotPresets && (
+                    <div className="flex flex-wrap gap-1.5 pt-1 pl-6.5">
+                      {QUICK_SPOT_PRESETS.slice(0, 8).map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => handleApplySpotPreset(p)}
+                          className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3c4149] ring-1 ring-black/[0.08] transition hover:bg-[#131517] hover:text-white"
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Course Specs (Distance / Elevation / Pace) */}
-              <div className="grid grid-cols-3 gap-2 rounded-[14px] border border-black/[0.07] bg-white p-3.5">
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#7d828c]">
-                    예상 거리 (km)
-                  </label>
+              {/* 4. Heylo 4-Card Runner Specs Strip (Mockup 2 Exact Look) */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-[12px] bg-[#f5f6f8] px-3 py-2.5">
+                  <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#7d828c]">
+                    <Ruler className="h-3 w-3" />
+                    <span>거리 (km)</span>
+                  </div>
                   <input
                     type="number"
                     step="0.5"
@@ -458,13 +568,15 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                     value={distanceKm}
                     onChange={(e) => setDistanceKm(e.target.value)}
                     placeholder="10"
-                    className="w-full rounded-[9px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-2 text-xs font-semibold text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
+                    className="mt-1 w-full bg-transparent text-[14px] font-bold tabular-nums text-[#131517] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#7d828c]">
-                    획득 고도 (m)
-                  </label>
+
+                <div className="rounded-[12px] bg-[#f5f6f8] px-3 py-2.5">
+                  <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#7d828c]">
+                    <TrendingUp className="h-3 w-3" />
+                    <span>고도 (m)</span>
+                  </div>
                   <input
                     type="number"
                     step="50"
@@ -472,101 +584,117 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                     max="10000"
                     value={elevationGain}
                     onChange={(e) => setElevationGain(e.target.value)}
-                    placeholder="선택 (예: 650)"
-                    className="w-full rounded-[9px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-2 text-xs font-semibold text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
+                    placeholder="선택"
+                    className="mt-1 w-full bg-transparent text-[14px] font-bold tabular-nums text-[#131517] placeholder:font-medium placeholder:text-[#a6acb6] focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-[#7d828c]">
-                    페이스 · 난이도
-                  </label>
+
+                <div className="rounded-[12px] bg-[#f5f6f8] px-3 py-2.5">
+                  <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#7d828c]">
+                    <Gauge className="h-3 w-3" />
+                    <span>페이스/난이도</span>
+                  </div>
                   <input
                     type="text"
                     value={paceOrLevel}
                     onChange={(e) => setPaceOrLevel(e.target.value)}
-                    placeholder={ACTIVITY_META[activityType].pacePlaceholder}
-                    className="w-full rounded-[9px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-2 text-xs font-semibold text-[#131517] placeholder:text-[#9aa0a8] focus:border-[#131517] focus:bg-white focus:outline-none"
+                    placeholder="예: 5:30 · 중급"
+                    className="mt-1 w-full bg-transparent text-[13px] font-bold text-[#131517] placeholder:font-medium placeholder:text-[#a6acb6] focus:outline-none"
                   />
                 </div>
-              </div>
 
-              {/* Event Options (Luma Iconic Settings Rows: Capacity, Approval, Fee) */}
-              <div className="divide-y divide-black/[0.06] rounded-[14px] border border-black/[0.07] bg-white text-xs">
-                <div className="flex items-center justify-between px-3.5 py-2.5">
-                  <span className="inline-flex items-center gap-2 font-semibold text-[#3c4149]">
-                    <Users className="h-3.5 w-3.5 text-[#7d828c]" />
-                    모집 정원 (명)
-                  </span>
+                <div className="rounded-[12px] bg-[#f5f6f8] px-3 py-2.5">
+                  <div className="flex items-center gap-1 text-[10.5px] font-semibold text-[#7d828c]">
+                    <Users className="h-3 w-3" />
+                    <span>정원 (명)</span>
+                  </div>
                   <input
                     type="number"
                     min="2"
                     max="500"
                     value={capacity}
                     onChange={(e) => setCapacity(e.target.value)}
-                    className="w-20 rounded-[8px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-1 text-right text-xs font-bold text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between px-3.5 py-2.5">
-                  <div>
-                    <div className="inline-flex items-center gap-2 font-semibold text-[#3c4149]">
-                      <ShieldCheck className="h-3.5 w-3.5 text-[#7d828c]" />
-                      호스트 승인제
-                    </div>
-                    <p className="pl-5.5 text-[11px] text-[#8a9099]">
-                      켜면 호스트가 신청자를 직접 승인해야 참가가 확정됩니다.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setRequireApproval((v) => !v)}
-                    className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
-                      requireApproval ? "bg-[#131517]" : "bg-[#d4d8df]"
-                    }`}
-                  >
-                    <span
-                      className={`block h-4 w-4 rounded-full bg-white transition-transform ${
-                        requireApproval ? "translate-x-4" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between px-3.5 py-2.5">
-                  <span className="inline-flex items-center gap-2 font-semibold text-[#3c4149]">
-                    <Wallet className="h-3.5 w-3.5 text-[#7d828c]" />
-                    참가비 (원 · 무료는 0)
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1000"
-                    value={feeKrw}
-                    onChange={(e) => setFeeKrw(e.target.value)}
-                    className="w-24 rounded-[8px] border border-black/[0.1] bg-[#f7f8f9] px-2.5 py-1 text-right text-xs font-bold text-[#131517] focus:border-[#131517] focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 px-3.5 py-2.5">
-                  <LinkIcon className="h-3.5 w-3.5 shrink-0 text-[#7d828c]" />
-                  <input
-                    type="url"
-                    value={openChatUrl}
-                    onChange={(e) => setOpenChatUrl(e.target.value)}
-                    placeholder="오픈채팅 / 인스타 연락 링크 (확정 참가자에게만 공개)"
-                    className="w-full bg-transparent text-xs font-medium text-[#131517] placeholder:text-[#9aa0a8] focus:outline-none"
+                    className="mt-1 w-full bg-transparent text-[14px] font-bold tabular-nums text-[#131517] focus:outline-none"
                   />
                 </div>
               </div>
 
-              {/* Description */}
+              {/* 5. Borderless Clean Description Area */}
               <textarea
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="코스 설명, 준비물(헤드랜턴·트레일화·식수), 짐 보관 여부, 뒤풀이 안내 등을 적어주세요."
-                className="w-full rounded-[14px] border border-black/[0.08] bg-white px-3.5 py-3 text-xs leading-relaxed text-[#131517] placeholder:text-[#9aa0a8] focus:border-[#131517] focus:outline-none"
+                placeholder="코스 설명, 준비물(트레일화·식수·윈드브레이커), 짐 보관 여부, 뒤풀이 안내 등을 편하게 적어주세요."
+                className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[#3c4149] placeholder:text-[#a6acb6] focus:outline-none"
               />
+
+              {/* 6. Collapsible Additional Host Options (Approval / Fee / Open Chat) */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#5f6570] transition hover:border-black/20 hover:text-[#131517]"
+                >
+                  <SlidersHorizontal className="h-3 w-3" />
+                  <span>
+                    추가 옵션 (승인제 · 참가비 · 오픈채팅)
+                    {hasAdvancedValues ? " · 설정됨" : ""}
+                  </span>
+                  <ChevronDown
+                    className={`h-3 w-3 transition-transform ${showAdvanced ? "rotate-180" : ""}`}
+                  />
+                </button>
+
+                {showAdvanced && (
+                  <div className="mt-2.5 divide-y divide-black/[0.06] rounded-[14px] bg-[#f5f6f8] text-xs">
+                    <div className="flex items-center justify-between px-3.5 py-2.5">
+                      <span className="inline-flex items-center gap-2 font-semibold text-[#3c4149]">
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#7d828c]" />
+                        호스트 승인제
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRequireApproval((v) => !v)}
+                        className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition ${
+                          requireApproval ? "bg-[#131517]" : "bg-[#d4d8df]"
+                        }`}
+                      >
+                        <span
+                          className={`block h-4 w-4 rounded-full bg-white transition-transform ${
+                            requireApproval ? "translate-x-4" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between px-3.5 py-2.5">
+                      <span className="inline-flex items-center gap-2 font-semibold text-[#3c4149]">
+                        <Wallet className="h-3.5 w-3.5 text-[#7d828c]" />
+                        참가비 (원 · 무료 0)
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1000"
+                        value={feeKrw}
+                        onChange={(e) => setFeeKrw(e.target.value)}
+                        className="w-24 rounded-[8px] bg-white px-2.5 py-1 text-right text-xs font-bold tabular-nums text-[#131517] ring-1 ring-black/[0.08] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2 px-3.5 py-2.5">
+                      <LinkIcon className="h-3.5 w-3.5 shrink-0 text-[#7d828c]" />
+                      <input
+                        type="url"
+                        value={openChatUrl}
+                        onChange={(e) => setOpenChatUrl(e.target.value)}
+                        placeholder="오픈채팅 / 인스타 연락 링크 (확정 참가자에게만 공개)"
+                        className="w-full bg-transparent text-xs font-medium text-[#131517] placeholder:text-[#9aa0a8] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {error && (
                 <div className="rounded-[10px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
@@ -574,16 +702,20 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                 </div>
               )}
 
+              {/* 7. Full-Width Dark Charcoal Primary CTA */}
               <button
                 type="submit"
-                disabled={submitting}
-                className="w-full rounded-[12px] bg-[#131517] py-3 text-[14px] font-bold text-white shadow-sm transition hover:bg-black active:scale-[0.99] disabled:opacity-60"
+                disabled={submitting || uploadingCover}
+                className="mt-auto inline-flex w-full items-center justify-center gap-2 rounded-[14px] bg-[#131517] py-3.5 text-[14px] font-bold text-white shadow-sm transition hover:bg-black active:scale-[0.99] disabled:opacity-60"
               >
-                {submitting
-                  ? "모임 게시 중..."
-                  : user
-                  ? "모임 개설하기"
-                  : "로그인 후 모임 개설하기"}
+                <span>
+                  {submitting
+                    ? "세션 게시 중..."
+                    : user
+                    ? "세션 바로 열기"
+                    : "로그인 후 세션 열기"}
+                </span>
+                {!submitting && <ArrowRight className="h-4 w-4" />}
               </button>
             </div>
           </div>

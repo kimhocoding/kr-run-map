@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   Camera,
   Check,
+  Clock,
   Compass,
   Footprints,
   Globe,
@@ -12,9 +13,12 @@ import {
   Medal,
   Mountain,
   Plus,
+  Ruler,
   Search,
+  Sparkles,
   Trash2,
   Trees,
+  TrendingUp,
   Users,
   X,
 } from "lucide-react";
@@ -40,7 +44,8 @@ import {
   loadRaceCatalog,
   uploadOutdoorPhoto,
 } from "../../services/socialService";
-import { EventPoster } from "../community/EventPoster";
+import { extractPhotoExif } from "../../utils/exifReader";
+import { MiniLocationMap } from "../common/MiniLocationMap";
 
 interface CreateLogModalProps {
   open: boolean;
@@ -52,12 +57,30 @@ interface CreateLogModalProps {
   onCreated: (log: OutdoorLog) => void;
 }
 
+type ActivePanel = "none" | "location" | "link" | "metrics" | "activity";
+type LinkTab = "mountain" | "race" | "session";
+
 const REGIONS = Object.keys(REGION_DEFAULT_COORDS);
 
 function todayIso(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function findNearestRegion(lat: number, lng: number): { region: string; city: string } {
+  let bestRegion = "서울";
+  let bestCity = "";
+  let bestDist = Infinity;
+  for (const [r, coord] of Object.entries(REGION_DEFAULT_COORDS)) {
+    const d = Math.hypot(coord.lat - lat, coord.lng - lng);
+    if (d < bestDist) {
+      bestDist = d;
+      bestRegion = r;
+      bestCity = coord.city;
+    }
+  }
+  return { region: bestRegion, city: bestCity };
 }
 
 export const CreateLogModal: React.FC<CreateLogModalProps> = ({
@@ -79,15 +102,18 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
   const [finishTimeText, setFinishTimeText] = useState("");
   const [paceText, setPaceText] = useState("");
   const [visibility, setVisibility] = useState<LogVisibility>("public");
-  const [coverTheme, setCoverTheme] = useState("midnight");
+  const [coverTheme, setCoverTheme] = useState("alpine");
   const [photos, setPhotos] = useState<string[]>([]);
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [exifAutoLocated, setExifAutoLocated] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   const [region, setRegion] = useState("서울");
   const [city, setCity] = useState("서초구");
   const [placeName, setPlaceName] = useState("");
-  const [lat, setLat] = useState<number | null>(37.5103);
-  const [lng, setLng] = useState<number | null>(126.996);
+  const [lat, setLat] = useState<number>(37.5103);
+  const [lng, setLng] = useState<number>(126.996);
 
   // Linked entities
   const [linkedTrailId, setLinkedTrailId] = useState<string | null>(null);
@@ -97,7 +123,11 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
   const [linkedRaceCategory, setLinkedRaceCategory] = useState<"road" | "trail">("road");
   const [linkedEventId, setLinkedEventId] = useState<string | null>(null);
 
-  // Search helpers for past+current races & 100대 명산
+  // Active lightweight popover drawer
+  const [activePanel, setActivePanel] = useState<ActivePanel>("none");
+  const [linkTab, setLinkTab] = useState<LinkTab>("mountain");
+
+  // Search catalogs
   const [raceCatalog, setRaceCatalog] = useState<RaceCatalogItem[]>([]);
   const [raceSearch, setRaceSearch] = useState("");
   const [trailSearch, setTrailSearch] = useState("");
@@ -105,7 +135,9 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Load 1,297 current + past races lazily when modal opens
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
     loadRaceCatalog().then(setRaceCatalog);
@@ -115,11 +147,18 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setExifAutoLocated(false);
+    setActivePhotoIdx(0);
+    setActivePanel("none");
+
     if (initialPreset) {
-      setEntryKind(initialPreset.entry_kind || "daily");
+      const kind = initialPreset.entry_kind || "daily";
+      setEntryKind(kind);
       setActivityType(initialPreset.activity_type || "running");
       setActivityDate(initialPreset.activity_date || todayIso());
       setTitle(initialPreset.title || "");
+      setMemo("");
+      setPhotos([]);
       setRegion(initialPreset.region || "서울");
       setCity(initialPreset.city || "");
       setPlaceName(initialPreset.place_name || "");
@@ -127,6 +166,8 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
       setLng(initialPreset.lng ?? 126.978);
       setDistanceKm(initialPreset.distance_km ? String(initialPreset.distance_km) : "");
       setElevationGainM(initialPreset.elevation_gain_m ? String(initialPreset.elevation_gain_m) : "");
+      setFinishTimeText("");
+      setPaceText("");
       setLinkedTrailId(initialPreset.linked_trail_id || null);
       setLinkedRaceId(initialPreset.linked_race_id || null);
       setLinkedRaceSeriesId(initialPreset.linked_race_series_id || null);
@@ -137,6 +178,13 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
         initialPreset.cover_theme ||
           ACTIVITY_META[initialPreset.activity_type || "running"].defaultTheme
       );
+      if (kind === "race" && !initialPreset.linked_race_name) {
+        setLinkTab("race");
+        setActivePanel("link");
+      } else if (kind === "mountain" && !initialPreset.linked_trail_id) {
+        setLinkTab("mountain");
+        setActivePanel("link");
+      }
     } else {
       setEntryKind("daily");
       setActivityType("running");
@@ -149,6 +197,11 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
       setPaceText("");
       setPhotos([]);
       setVisibility("public");
+      setRegion("서울");
+      setCity("서초구");
+      setPlaceName("");
+      setLat(37.5103);
+      setLng(126.996);
       setLinkedTrailId(null);
       setLinkedRaceId(null);
       setLinkedRaceSeriesId(null);
@@ -156,15 +209,16 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
       setLinkedEventId(null);
       setRaceSearch("");
       setTrailSearch("");
+      setCoverTheme("alpine");
     }
   }, [open, initialPreset]);
 
   const matchedRaces = useMemo(() => {
     const q = raceSearch.trim().toLowerCase();
-    if (!q) return raceCatalog.slice(0, 8);
+    if (!q) return raceCatalog.slice(0, 6);
     return raceCatalog
       .filter((r) => `${r.name} ${r.region} ${r.city} ${r.venue}`.toLowerCase().includes(q))
-      .slice(0, 12);
+      .slice(0, 10);
   }, [raceCatalog, raceSearch]);
 
   const matchedTrails = useMemo(() => {
@@ -176,93 +230,58 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
   }, [trailSearch]);
 
   const myRecentEvents = useMemo(() => {
-    if (!user) return events.slice(0, 8);
+    if (!user) return events.slice(0, 6);
     const mine = events.filter(
       (e) => e.host_id === user.id || e.rsvps.some((r) => r.user_id === user.id)
     );
-    return mine.length > 0 ? mine.slice(0, 10) : events.slice(0, 8);
+    return mine.length > 0 ? mine.slice(0, 8) : events.slice(0, 6);
   }, [events, user]);
+
+  const linkedTrail = useMemo(
+    () => (linkedTrailId ? HIKING_TRAILS.find((t) => t.id === linkedTrailId) ?? null : null),
+    [linkedTrailId]
+  );
+
+  const linkedEvent = useMemo(
+    () => (linkedEventId ? events.find((e) => e.id === linkedEventId) ?? null : null),
+    [linkedEventId, events]
+  );
 
   if (!open) return null;
 
-  const handleSelectKind = (kind: LogEntryKind) => {
-    setEntryKind(kind);
-    if (kind === "mountain") {
-      setActivityType("hiking");
-      setCoverTheme("sunrise");
-    } else if (kind === "race") {
-      setActivityType(linkedRaceCategory === "trail" ? "trail" : "running");
-      setCoverTheme(linkedRaceCategory === "trail" ? "forest" : "midnight");
-    } else if (kind === "daily") {
-      setLinkedRaceId(null);
-      setLinkedRaceSeriesId(null);
-      setLinkedRaceName("");
-      setLinkedTrailId(null);
-      setLinkedEventId(null);
-    }
+  const togglePanel = (panel: ActivePanel) => {
+    setActivePanel((prev) => (prev === panel ? "none" : panel));
   };
 
-  const handlePickCatalogRace = (item: RaceCatalogItem) => {
-    setLinkedRaceId(item.id);
-    setLinkedRaceSeriesId(item.series_id);
-    setLinkedRaceName(item.name);
-    setLinkedRaceCategory(item.category);
-    setActivityType(item.category === "trail" ? "trail" : "running");
-    setCoverTheme(item.category === "trail" ? "forest" : "midnight");
-    if (item.event_date) setActivityDate(item.event_date);
-    setRegion(item.region || "서울");
-    setCity(item.city || "");
-    setPlaceName(item.venue || item.name);
-    setLat(item.lat);
-    setLng(item.lng);
-    if (item.top_km) setDistanceKm(String(item.top_km));
-    if (item.top_gain) setElevationGainM(String(item.top_gain));
-    if (!title.trim()) setTitle(`${item.name} 완주`);
-    setRaceSearch("");
-  };
-
-  const handlePickTrail = (trailId: string) => {
-    const t = HIKING_TRAILS.find((x) => x.id === trailId);
-    if (!t) return;
-    setLinkedTrailId(t.id);
-    setActivityType(t.type === "trekking" ? "trekking" : "hiking");
-    setCoverTheme(t.cover_theme);
-    setRegion(t.region);
-    setCity(t.city);
-    setPlaceName(t.name);
-    setLat(t.lat);
-    setLng(t.lng);
-    setDistanceKm(String(t.distance_km));
-    setElevationGainM(String(t.elevation_gain_m));
-    if (!title.trim()) setTitle(`${t.name} 산행 완등`);
-    setTrailSearch("");
-  };
-
-  const handlePickEvent = (ev: CommunityEvent) => {
-    setLinkedEventId(ev.id);
-    setActivityType(ev.activity_type);
-    setCoverTheme(ev.cover_theme);
-    setActivityDate(ev.start_at.slice(0, 10));
-    setRegion(ev.region);
-    setCity(ev.city);
-    setPlaceName(ev.venue);
-    setLat(ev.lat);
-    setLng(ev.lng);
-    if (ev.distance_km) setDistanceKm(String(ev.distance_km));
-    if (ev.elevation_gain_m) setElevationGainM(String(ev.elevation_gain_m));
-    if (!title.trim()) setTitle(`${ev.title} 함께 달렸어요`);
-  };
-
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFilesSelected = async (fileList: File[]) => {
     if (!user) {
       onRequireLogin();
       return;
     }
-    const files = Array.from(e.target.files || []).slice(0, 4 - photos.length);
+    const files = fileList.filter((f) => f.type.startsWith("image/")).slice(0, 4 - photos.length);
     if (files.length === 0) return;
+
     setUploadingPhoto(true);
     setError(null);
     try {
+      // Try client-side EXIF date + GPS extraction on the first photo
+      if (photos.length === 0 && files[0]) {
+        const exif = await extractPhotoExif(files[0]);
+        if (exif) {
+          if (exif.dateIso && !initialPreset?.activity_date) {
+            setActivityDate(exif.dateIso);
+          }
+          if (exif.lat !== undefined && exif.lng !== undefined && !linkedTrailId && !linkedRaceId) {
+            setLat(exif.lat);
+            setLng(exif.lng);
+            const nearest = findNearestRegion(exif.lat, exif.lng);
+            setRegion(nearest.region);
+            setCity(nearest.city);
+            setExifAutoLocated(true);
+          }
+        }
+      }
+
       const uploaded: string[] = [];
       for (const file of files) {
         const url = await uploadOutdoorPhoto(file, user.id, "logs");
@@ -273,8 +292,100 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
       setError(err instanceof Error ? err.message : "사진 업로드 중 오류가 발생했습니다.");
     } finally {
       setUploadingPhoto(false);
-      e.target.value = "";
     }
+  };
+
+  const handlePhotoInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = Array.from(e.target.files || []);
+    e.target.value = "";
+    await handleFilesSelected(list);
+  };
+
+  const handleDropFiles = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const list = Array.from(e.dataTransfer.files || []);
+    await handleFilesSelected(list);
+  };
+
+  const handlePickCatalogRace = (item: RaceCatalogItem) => {
+    setEntryKind("race");
+    setLinkedRaceId(item.id);
+    setLinkedRaceSeriesId(item.series_id);
+    setLinkedRaceName(item.name);
+    setLinkedRaceCategory(item.category);
+    setLinkedTrailId(null);
+    setLinkedEventId(null);
+    setActivityType(item.category === "trail" ? "trail" : "running");
+    setCoverTheme(item.category === "trail" ? "forest" : "midnight");
+    if (item.event_date) setActivityDate(item.event_date);
+    setRegion(item.region || "서울");
+    setCity(item.city || "");
+    setPlaceName(item.venue || item.name);
+    setLat(item.lat);
+    setLng(item.lng);
+    setExifAutoLocated(false);
+    if (item.top_km) setDistanceKm(String(item.top_km));
+    if (item.top_gain) setElevationGainM(String(item.top_gain));
+    if (!title.trim()) setTitle(`${item.name} 완주`);
+    setRaceSearch("");
+    setActivePanel("none");
+  };
+
+  const handlePickTrail = (trailId: string) => {
+    const t = HIKING_TRAILS.find((x) => x.id === trailId);
+    if (!t) return;
+    setEntryKind("mountain");
+    setLinkedTrailId(t.id);
+    setLinkedRaceId(null);
+    setLinkedRaceSeriesId(null);
+    setLinkedRaceName("");
+    setLinkedEventId(null);
+    setActivityType(t.type === "trekking" ? "trekking" : "hiking");
+    setCoverTheme(t.cover_theme);
+    setRegion(t.region);
+    setCity(t.city);
+    setPlaceName(t.mountain_name);
+    setLat(t.lat);
+    setLng(t.lng);
+    setExifAutoLocated(false);
+    setDistanceKm(String(t.distance_km));
+    setElevationGainM(String(t.elevation_gain_m));
+    if (!title.trim()) {
+      setTitle(t.type === "trekking" ? `${t.name}` : `${t.mountain_name} 산행`);
+    }
+    setTrailSearch("");
+    setActivePanel("none");
+  };
+
+  const handlePickEvent = (ev: CommunityEvent) => {
+    setEntryKind("session");
+    setLinkedEventId(ev.id);
+    setLinkedRaceId(null);
+    setLinkedRaceName("");
+    setLinkedTrailId(null);
+    setActivityType(ev.activity_type);
+    setCoverTheme(ev.cover_theme);
+    setActivityDate(ev.start_at.slice(0, 10));
+    setRegion(ev.region);
+    setCity(ev.city);
+    setPlaceName(ev.venue);
+    setLat(ev.lat);
+    setLng(ev.lng);
+    setExifAutoLocated(false);
+    if (ev.distance_km) setDistanceKm(String(ev.distance_km));
+    if (ev.elevation_gain_m) setElevationGainM(String(ev.elevation_gain_m));
+    if (!title.trim()) setTitle(`${ev.title} 함께 달렸어요`);
+    setActivePanel("none");
+  };
+
+  const handleClearLink = () => {
+    setEntryKind("daily");
+    setLinkedTrailId(null);
+    setLinkedRaceId(null);
+    setLinkedRaceSeriesId(null);
+    setLinkedRaceName("");
+    setLinkedEventId(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -285,9 +396,10 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
     }
     const finalTitle =
       title.trim() ||
-      (entryKind === "race" && linkedRaceName.trim() ? `${linkedRaceName.trim()} 완주` : "");
+      (entryKind === "race" && linkedRaceName.trim() ? `${linkedRaceName.trim()} 완주` : "") ||
+      (linkedTrail ? `${linkedTrail.mountain_name} 산행` : "");
     if (!finalTitle) {
-      setError("기록 제목을 입력해 주세요.");
+      setError("추억 제목을 입력해 주세요.");
       return;
     }
 
@@ -314,10 +426,10 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
           visibility,
           region,
           city: city.trim() || regCoords.city,
-          place_name: placeName.trim() || linkedRaceName.trim() || region,
+          place_name: placeName.trim() || linkedRaceName.trim() || linkedTrail?.mountain_name || region,
           lat: lat ?? regCoords.lat,
           lng: lng ?? regCoords.lng,
-          linked_trail_id: entryKind === "mountain" ? linkedTrailId : linkedTrailId,
+          linked_trail_id: linkedTrailId,
           linked_race_id: entryKind === "race" ? linkedRaceId : null,
           linked_race_series_id:
             entryKind === "race"
@@ -338,543 +450,726 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
     }
   };
 
-  const parsedDistNum = distanceKm ? Number(distanceKm) : null;
+  const activePhoto = photos[activePhotoIdx] || photos[0] || null;
+  const themeObj = COVER_THEMES.find((t) => t.id === coverTheme) || COVER_THEMES[2];
+  const shortPlace = [region, placeName.trim() || city.trim()].filter(Boolean).join(" · ");
+  const actMeta = ACTIVITY_META[activityType];
 
   return (
-    <div className="fixed inset-0 z-[980] flex items-center justify-center bg-black/45 p-3 sm:p-5 backdrop-blur-[2px]">
-      <div className="relative flex max-h-[92dvh] w-full max-w-[900px] flex-col overflow-hidden rounded-[22px] border border-black/[0.08] bg-[#f7f8f9] shadow-2xl">
-        {/* Top Bar */}
-        <div className="flex shrink-0 items-center justify-between border-b border-black/[0.07] bg-white px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <span className="text-[15px] font-bold tracking-[-0.02em] text-[#131517]">
-              아웃도어 기록 남기기
-            </span>
-            <span className="rounded-full bg-[#eceef1] px-2 py-0.5 text-[11px] font-semibold text-[#5f6570]">
-              날짜별 추억 · 족적 지도 자동 저장
-            </span>
+    <div
+      className="fixed inset-0 z-[980] flex items-center justify-center bg-black/42 p-3 sm:p-5 backdrop-blur-[4px]"
+      onClick={onClose}
+    >
+      <form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        className="relative flex max-h-[92dvh] w-full max-w-[740px] flex-col overflow-hidden rounded-[24px] border border-black/[0.08] bg-white shadow-[0_24px_80px_rgba(19,21,23,0.22)]"
+      >
+        {/* Hidden Shared Photo Input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          disabled={uploadingPhoto}
+          onChange={handlePhotoInputChange}
+        />
+
+        {/* 1. Minimal Top Bar (Mockup 1 Exact Feel) */}
+        <div className="flex shrink-0 items-center justify-between px-5 py-3.5 sm:px-6">
+          <div className="inline-flex items-center gap-2 text-[13.5px] font-bold text-[#3c4149]">
+            <Mountain className="h-4 w-4 text-[#131517]" />
+            <span>새 아웃도어 추억</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="닫기"
-            className="rounded-full p-1.5 text-[#7d828c] transition hover:bg-[#f0f1f4] hover:text-[#131517]"
-          >
-            <X className="h-4.5 w-4.5" />
-          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVisibility((v) => (v === "public" ? "private" : "public"))}
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.09] bg-[#f7f8f9] px-3 py-1 text-[12px] font-semibold text-[#3c4149] transition hover:border-black/20 hover:text-[#131517]"
+            >
+              {visibility === "public" ? (
+                <>
+                  <Globe className="h-3.5 w-3.5 text-[#4f46e5]" />
+                  <span>전체 공개</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="h-3.5 w-3.5 text-[#5f6570]" />
+                  <span>나만 보기</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="닫기"
+              className="rounded-full p-1.5 text-[#7d828c] transition hover:bg-[#f2f4f7] hover:text-[#131517]"
+            >
+              <X className="h-4.5 w-4.5" />
+            </button>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-[270px_1fr]">
-            {/* LEFT COLUMN: Photo Upload (up to 4) + Poster Preview */}
-            <div className="space-y-3.5">
-              <EventPoster
-                activityType={activityType}
-                coverTheme={coverTheme}
-                coverImageUrl={photos[0] || null}
-                footerLabel={activityDate.replaceAll("-", ".")}
-                distanceKm={parsedDistNum && !Number.isNaN(parsedDistNum) ? parsedDistNum : null}
-                region={placeName.trim() || region}
-                size="studio"
-              />
+        {/* 2. Scrollable WYSIWYG Postcard Canvas */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 sm:px-6">
+          {/* TOP 16:9 PHOTO HERO + BOTTOM-RIGHT INSET MINI-MAP */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingFile(true);
+            }}
+            onDragLeave={() => setIsDraggingFile(false)}
+            onDrop={handleDropFiles}
+            className={`relative aspect-[16/9] w-full overflow-hidden rounded-[18px] transition ${
+              isDraggingFile ? "ring-2 ring-[#4f46e5] ring-offset-2" : "ring-1 ring-black/[0.07]"
+            }`}
+            style={!activePhoto ? { background: themeObj.bg } : undefined}
+          >
+            {activePhoto ? (
+              <>
+                <img
+                  src={activePhoto}
+                  alt="업로드된 추억 사진"
+                  className="h-full w-full object-cover"
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/50 via-black/15 to-transparent" />
 
-              {/* Photo Upload Grid (max 4, auto WebP compressed) */}
-              <div className="rounded-[14px] border border-black/[0.07] bg-white p-3 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11.5px] font-bold text-[#3c4149]">
-                    사진 첨부 ({photos.length}/4)
-                  </span>
-                  <span className="text-[10px] font-medium text-[#8a9099]">WebP 자동 압축</span>
-                </div>
-
-                <div className="grid grid-cols-4 gap-1.5">
-                  {photos.map((url, idx) => (
-                    <div
-                      key={`${url}-${idx}`}
-                      className="group relative aspect-square overflow-hidden rounded-[8px] bg-[#eceef1]"
-                    >
-                      <img src={url} alt="" className="h-full w-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                        className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/65 text-white opacity-90 hover:bg-black"
-                        aria-label="사진 삭제"
+                {/* Top-Left Multi-Photo Switcher Strip */}
+                {photos.length > 0 && (
+                  <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                    {photos.map((url, idx) => (
+                      <div
+                        key={`${url}-${idx}`}
+                        className={`group relative h-10 w-10 overflow-hidden rounded-[9px] border-2 transition cursor-pointer ${
+                          activePhotoIdx === idx
+                            ? "border-white shadow-md scale-105"
+                            : "border-white/60 opacity-85 hover:opacity-100"
+                        }`}
+                        onClick={() => setActivePhotoIdx(idx)}
                       >
-                        <Trash2 className="h-2.5 w-2.5" />
-                      </button>
-                    </div>
-                  ))}
-                  {photos.length < 4 && (
-                    <label className="flex aspect-square cursor-pointer flex-col items-center justify-center rounded-[8px] border border-dashed border-black/20 bg-[#f7f8f9] text-[#6b707a] transition hover:border-[#131517] hover:text-[#131517]">
-                      {uploadingPhoto ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <>
-                          <Camera className="h-4 w-4" />
-                          <span className="mt-0.5 text-[9.5px] font-bold">추가</span>
-                        </>
-                      )}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        className="hidden"
-                        disabled={uploadingPhoto}
-                        onChange={handlePhotoUpload}
-                      />
-                    </label>
-                  )}
-                </div>
-
-                {/* Cover Theme Swatches when no photos */}
-                {photos.length === 0 && (
-                  <div className="pt-1">
-                    <div className="mb-1.5 text-[10.5px] font-semibold text-[#7d828c]">
-                      사진 없을 때 기본 카드 테마
-                    </div>
-                    <div className="grid grid-cols-6 gap-1.5">
-                      {COVER_THEMES.map((t) => (
+                        <img src={url} alt="" className="h-full w-full object-cover" />
                         <button
-                          key={t.id}
                           type="button"
-                          title={t.name}
-                          onClick={() => setCoverTheme(t.id)}
-                          className={`h-7 w-full rounded-[7px] transition ${
-                            coverTheme === t.id
-                              ? "ring-2 ring-[#131517] ring-offset-2"
-                              : "opacity-85 hover:opacity-100"
-                          }`}
-                          style={{ background: t.bg }}
-                        />
-                      ))}
-                    </div>
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPhotos((prev) => prev.filter((_, i) => i !== idx));
+                            setActivePhotoIdx(0);
+                          }}
+                          aria-label="사진 삭제"
+                          className="absolute inset-0 flex items-center justify-center bg-black/55 text-white opacity-0 transition group-hover:opacity-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
-              </div>
 
-              {/* Visibility Toggle */}
-              <div className="grid grid-cols-2 gap-1 rounded-[12px] border border-black/[0.07] bg-white p-1">
+                {/* Bottom-Left Photo Count + Add Pill */}
                 <button
                   type="button"
-                  onClick={() => setVisibility("public")}
-                  className={`flex items-center justify-center gap-1 rounded-[8px] py-2 text-xs font-bold transition ${
-                    visibility === "public"
-                      ? "bg-[#131517] text-white"
-                      : "text-[#6b707a] hover:text-[#131517]"
-                  }`}
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingPhoto || photos.length >= 4}
+                  className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[12px] font-bold text-white backdrop-blur-md transition hover:bg-black/75 disabled:opacity-60"
                 >
-                  <Globe className="h-3.5 w-3.5" />
-                  <span>전체 공개</span>
+                  {uploadingPhoto ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    사진 {photos.length}장{photos.length < 4 ? " · + 추가" : ""}
+                  </span>
                 </button>
+              </>
+            ) : (
+              /* Inviting Photo Dropzone when no photo yet */
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="flex h-full w-full cursor-pointer flex-col items-center justify-center px-6 text-center text-white transition hover:bg-black/10"
+              >
+                <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/18 backdrop-blur-xs ring-1 ring-white/25">
+                  {uploadingPhoto ? (
+                    <Loader2 className="h-5.5 w-5.5 animate-spin" />
+                  ) : (
+                    <Camera className="h-5.5 w-5.5" />
+                  )}
+                </div>
+                <div className="text-[15px] font-bold tracking-[-0.015em]">
+                  {uploadingPhoto
+                    ? "사진을 WebP로 최적화해 올리는 중..."
+                    : "추억 사진을 클릭하거나 끌어다 놓으세요"}
+                </div>
+                <p className="mt-1 text-[12px] text-white/78">
+                  최대 4장 · 촬영 날짜와 GPS 위치가 있으면 지도에 자동 표시됩니다
+                </p>
+
+                {/* Subtle Theme Swatches for Photo-less Entries */}
+                <div
+                  className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-black/30 px-2.5 py-1.5 backdrop-blur-xs"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {COVER_THEMES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      title={t.name}
+                      onClick={() => setCoverTheme(t.id)}
+                      className={`h-4 w-4 rounded-full transition ${
+                        coverTheme === t.id
+                          ? "ring-2 ring-white scale-110"
+                          : "opacity-75 hover:opacity-100"
+                      }`}
+                      style={{ background: t.bg }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Bottom-Right Inset Live Apple Mini-Map (Mockup 1 Signature!) */}
+            <button
+              type="button"
+              onClick={() => togglePanel("location")}
+              title="클릭하여 위치 수정"
+              className="group absolute right-3 bottom-3 hidden h-[112px] w-[178px] overflow-hidden rounded-[14px] border-2 border-white bg-[#f6f4ef] shadow-[0_8px_24px_rgba(19,21,23,0.28)] transition hover:scale-[1.02] sm:block"
+            >
+              <MiniLocationMap
+                lat={lat}
+                lng={lng}
+                zoom={11}
+                interactive={false}
+                className="h-full w-full pointer-events-none"
+              />
+              <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 flex flex-col items-center gap-1">
+                <span className="max-w-full truncate rounded-full bg-white/95 px-2.5 py-0.5 text-[10.5px] font-bold text-[#131517] shadow-xs">
+                  {shortPlace || "위치 선택"}
+                </span>
+                {exifAutoLocated && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[#e4f5ec] px-2 py-0.5 text-[9.5px] font-bold text-[#0d7a48] shadow-xs">
+                    <Sparkles className="h-2.5 w-2.5" />
+                    사진 위치 자동 인식됨
+                  </span>
+                )}
+              </div>
+            </button>
+          </div>
+
+          {/* BORDERLESS EDITORIAL WRITING AREA (Day One / Notion Feel) */}
+          <div className="mt-5 space-y-2">
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="어떤 아웃도어 추억이었나요? (예: 설악산 대청봉 단풍 종주)"
+              maxLength={120}
+              className="w-full bg-transparent text-[22px] font-extrabold leading-tight tracking-[-0.025em] text-[#131517] placeholder:text-[#b4bac4] focus:outline-none sm:text-[24px]"
+            />
+            <textarea
+              rows={2}
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+              placeholder="그날의 공기, 코스 컨디션, 함께한 사람들, 기억에 남는 장면을 편하게 남겨보세요..."
+              className="w-full resize-none bg-transparent text-[14px] leading-relaxed text-[#4b525c] placeholder:text-[#a6acb6] focus:outline-none"
+            />
+          </div>
+
+          {/* LINEAR / POLARSTEPS METADATA PILL ROW */}
+          <div className="mt-4 flex flex-wrap items-center gap-1.5">
+            {/* 1. Date Pill */}
+            <label
+              onClick={() => dateInputRef.current?.showPicker?.()}
+              className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#f3f4f6] px-3 py-1.5 text-[12px] font-semibold text-[#131517] transition hover:bg-[#e7e9ee] tabular-nums"
+            >
+              <Calendar className="h-3.5 w-3.5 text-[#6b707a]" />
+              <span>{activityDate.replaceAll("-", ".")}</span>
+              <input
+                ref={dateInputRef}
+                type="date"
+                value={activityDate}
+                onChange={(e) => setActivityDate(e.target.value)}
+                required
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+            </label>
+
+            {/* 2. Location Pill */}
+            <button
+              type="button"
+              onClick={() => togglePanel("location")}
+              className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold transition ${
+                activePanel === "location"
+                  ? "bg-[#131517] text-white"
+                  : "bg-[#f3f4f6] text-[#131517] hover:bg-[#e7e9ee]"
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5 opacity-75" />
+              <span className="max-w-[170px] truncate">{shortPlace || "위치 지정"}</span>
+            </button>
+
+            {/* 3. Linked Mountain / Race / Session Pill */}
+            {linkedTrail ? (
+              <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#e4f5ec] px-3 py-1.5 text-[12px] font-bold text-[#0d7a48]">
+                <Mountain className="h-3.5 w-3.5" />
+                <span>
+                  {linkedTrail.kfs_number ? "100대 명산" : linkedTrail.type === "traverse" ? "종주" : "트래킹"} ·{" "}
+                  {linkedTrail.mountain_name}
+                </span>
                 <button
                   type="button"
-                  onClick={() => setVisibility("private")}
-                  className={`flex items-center justify-center gap-1 rounded-[8px] py-2 text-xs font-bold transition ${
-                    visibility === "private"
+                  onClick={handleClearLink}
+                  aria-label="연결 해제"
+                  className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ) : entryKind === "race" && linkedRaceName ? (
+              <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#e8f1fd] px-3 py-1.5 text-[12px] font-bold text-[#1d63dc]">
+                <Medal className="h-3.5 w-3.5" />
+                <span className="max-w-[180px] truncate">{linkedRaceName}</span>
+                <button
+                  type="button"
+                  onClick={handleClearLink}
+                  aria-label="연결 해제"
+                  className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ) : linkedEvent ? (
+              <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-indigo-50 px-3 py-1.5 text-[12px] font-bold text-indigo-700">
+                <Users className="h-3.5 w-3.5" />
+                <span className="max-w-[160px] truncate">{linkedEvent.title}</span>
+                <button
+                  type="button"
+                  onClick={handleClearLink}
+                  aria-label="연결 해제"
+                  className="ml-0.5 rounded-full p-0.5 hover:bg-black/10"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ) : null}
+
+            {/* 4. Activity Type Pill */}
+            <button
+              type="button"
+              onClick={() => togglePanel("activity")}
+              className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold transition ${
+                activePanel === "activity"
+                  ? "bg-[#131517] text-white"
+                  : "bg-[#f3f4f6] text-[#131517] hover:bg-[#e7e9ee]"
+              }`}
+            >
+              <span>{actMeta.label}</span>
+            </button>
+
+            {/* 5. Metrics Pills (Distance / Gain / Time) */}
+            <button
+              type="button"
+              onClick={() => togglePanel("metrics")}
+              className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold tabular-nums transition ${
+                activePanel === "metrics"
+                  ? "bg-[#131517] text-white"
+                  : "bg-[#f3f4f6] text-[#131517] hover:bg-[#e7e9ee]"
+              }`}
+            >
+              <Ruler className="h-3.5 w-3.5 opacity-75" />
+              <span>{distanceKm ? `${distanceKm} km` : "거리"}</span>
+            </button>
+
+            {elevationGainM && (
+              <button
+                type="button"
+                onClick={() => togglePanel("metrics")}
+                className="inline-flex items-center gap-1 rounded-[10px] bg-[#f3f4f6] px-3 py-1.5 text-[12px] font-semibold text-[#131517] tabular-nums hover:bg-[#e7e9ee]"
+              >
+                <TrendingUp className="h-3.5 w-3.5 text-[#0d7a48]" />
+                <span>D+{elevationGainM}m</span>
+              </button>
+            )}
+
+            {(finishTimeText || paceText) && (
+              <button
+                type="button"
+                onClick={() => togglePanel("metrics")}
+                className="inline-flex items-center gap-1 rounded-[10px] bg-[#f3f4f6] px-3 py-1.5 text-[12px] font-semibold text-[#131517] tabular-nums hover:bg-[#e7e9ee]"
+              >
+                <Clock className="h-3.5 w-3.5 text-[#6b707a]" />
+                <span>{finishTimeText || paceText}</span>
+              </button>
+            )}
+
+            {/* 6. Dashed "+ 대회/코스 연결" Trigger Pill (Mockup 1 Signature) */}
+            <button
+              type="button"
+              onClick={() => togglePanel("link")}
+              className={`inline-flex items-center gap-1 rounded-[10px] border border-dashed px-3 py-1.5 text-[12px] font-semibold transition ${
+                activePanel === "link"
+                  ? "border-[#131517] bg-[#131517] text-white"
+                  : "border-black/20 bg-white text-[#5f6570] hover:border-black/40 hover:text-[#131517]"
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>대회 · 명산 · 세션 연결</span>
+            </button>
+          </div>
+
+          {/* CONTEXTUAL INLINE EDITOR DRAWER (Only renders the active pill's compact controls!) */}
+          {activePanel === "activity" && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-[14px] border border-black/[0.07] bg-[#f7f8f9] p-3">
+              {(
+                [
+                  { id: "running" as const, label: "러닝", Icon: Footprints },
+                  { id: "trail" as const, label: "트레일러닝", Icon: Mountain },
+                  { id: "hiking" as const, label: "하이킹", Icon: Compass },
+                  { id: "trekking" as const, label: "트래킹", Icon: Trees },
+                ] as const
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setActivityType(id);
+                    setCoverTheme(ACTIVITY_META[id].defaultTheme);
+                    setActivePanel("none");
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    activityType === id
                       ? "bg-[#131517] text-white"
-                      : "text-[#6b707a] hover:text-[#131517]"
+                      : "bg-white text-[#3c4149] ring-1 ring-black/[0.08] hover:text-[#131517]"
                   }`}
                 >
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>나만 보기</span>
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{label}</span>
                 </button>
+              ))}
+            </div>
+          )}
+
+          {activePanel === "metrics" && (
+            <div className="mt-3 grid grid-cols-2 gap-2 rounded-[14px] border border-black/[0.07] bg-[#f7f8f9] p-3 sm:grid-cols-4">
+              <div className="rounded-[10px] bg-white px-3 py-2 ring-1 ring-black/[0.06]">
+                <label className="block text-[10.5px] font-semibold text-[#7d828c]">거리 (km)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={distanceKm}
+                  onChange={(e) => setDistanceKm(e.target.value)}
+                  placeholder="10.0"
+                  className="mt-0.5 w-full text-sm font-bold tabular-nums text-[#131517] focus:outline-none"
+                />
+              </div>
+              <div className="rounded-[10px] bg-white px-3 py-2 ring-1 ring-black/[0.06]">
+                <label className="block text-[10.5px] font-semibold text-[#7d828c]">
+                  상승고도 (m)
+                </label>
+                <input
+                  type="number"
+                  step="10"
+                  min="0"
+                  value={elevationGainM}
+                  onChange={(e) => setElevationGainM(e.target.value)}
+                  placeholder="350"
+                  className="mt-0.5 w-full text-sm font-bold tabular-nums text-[#131517] focus:outline-none"
+                />
+              </div>
+              <div className="rounded-[10px] bg-white px-3 py-2 ring-1 ring-black/[0.06]">
+                <label className="block text-[10.5px] font-semibold text-[#7d828c]">
+                  완주/소요 시간
+                </label>
+                <input
+                  type="text"
+                  value={finishTimeText}
+                  onChange={(e) => setFinishTimeText(e.target.value)}
+                  placeholder="3:42:15"
+                  className="mt-0.5 w-full text-sm font-bold tabular-nums text-[#131517] focus:outline-none"
+                />
+              </div>
+              <div className="rounded-[10px] bg-white px-3 py-2 ring-1 ring-black/[0.06]">
+                <label className="block text-[10.5px] font-semibold text-[#7d828c]">
+                  페이스 · 강도
+                </label>
+                <input
+                  type="text"
+                  value={paceText}
+                  onChange={(e) => setPaceText(e.target.value)}
+                  placeholder="5:15/km"
+                  className="mt-0.5 w-full text-sm font-bold tabular-nums text-[#131517] focus:outline-none"
+                />
               </div>
             </div>
+          )}
 
-            {/* RIGHT COLUMN: Structured Outdoor Log Form */}
-            <div className="space-y-4">
-              {/* 1. Entry Kind Selector (Daily / Race / 100 Mountains / Session) */}
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                {(
-                  [
-                    { id: "daily" as const, label: "일상 기록", Icon: Footprints },
-                    { id: "race" as const, label: "대회 완주", Icon: Medal },
-                    { id: "mountain" as const, label: "100대 명산", Icon: Mountain },
-                    { id: "session" as const, label: "세션 후기", Icon: Users },
-                  ] as const
-                ).map((item) => {
-                  const active = entryKind === item.id;
-                  const Icon = item.Icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleSelectKind(item.id)}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-[11px] border py-2 text-xs font-bold transition ${
-                        active
-                          ? "border-[#131517] bg-[#131517] text-white shadow-xs"
-                          : "border-black/[0.08] bg-white text-[#5f6570] hover:border-black/20 hover:text-[#131517]"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
+          {activePanel === "location" && (
+            <div className="mt-3 space-y-2.5 rounded-[14px] border border-black/[0.07] bg-[#f7f8f9] p-3.5">
+              <div className="flex items-center justify-between text-[11.5px] font-bold text-[#3c4149]">
+                <span>지도를 클릭해 정확한 추억 핀 위치를 지정하세요</span>
+                <span className="font-medium text-[#8a9099] tabular-nums">
+                  {lat.toFixed(4)}, {lng.toFixed(4)}
+                </span>
               </div>
 
-              {/* 2. Contextual Entity Linker */}
-              {entryKind === "race" && (
-                <div className="rounded-[14px] border border-[#1d63dc]/20 bg-white p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#131517]">
-                      🏅 완주한 마라톤 · 트레일 대회 선택 (과거·현재 1,297개 검색 + 직접 입력)
-                    </span>
-                    <div className="inline-flex rounded-[8px] bg-[#f2f4f7] p-0.5 text-[11px] font-bold">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLinkedRaceCategory("road");
-                          setActivityType("running");
-                        }}
-                        className={`rounded-[6px] px-2 py-0.5 ${
-                          linkedRaceCategory === "road" ? "bg-white text-[#1d63dc] shadow-xs" : "text-[#6b707a]"
-                        }`}
-                      >
-                        로드 마라톤
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLinkedRaceCategory("trail");
-                          setActivityType("trail");
-                        }}
-                        className={`rounded-[6px] px-2 py-0.5 ${
-                          linkedRaceCategory === "trail" ? "bg-white text-[#0d7a48] shadow-xs" : "text-[#6b707a]"
-                        }`}
-                      >
-                        트레일 대회
-                      </button>
-                    </div>
-                  </div>
+              <MiniLocationMap
+                lat={lat}
+                lng={lng}
+                zoom={10.5}
+                onPickLatLng={(nextLat, nextLng) => {
+                  setLat(nextLat);
+                  setLng(nextLng);
+                  const near = findNearestRegion(nextLat, nextLng);
+                  setRegion(near.region);
+                  setExifAutoLocated(false);
+                }}
+                className="h-[160px] w-full rounded-[12px] ring-1 ring-black/[0.08]"
+              />
 
-                  {/* Direct input or search */}
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={region}
+                  onChange={(e) => {
+                    const nextR = e.target.value;
+                    setRegion(nextR);
+                    const def = REGION_DEFAULT_COORDS[nextR];
+                    if (def) {
+                      setCity(def.city);
+                      setLat(def.lat);
+                      setLng(def.lng);
+                    }
+                  }}
+                  className="rounded-[9px] border border-black/[0.08] bg-white px-2.5 py-2 text-xs font-bold text-[#131517] focus:outline-none"
+                >
+                  {REGIONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="시/구 (예: 속초시)"
+                  className="rounded-[9px] border border-black/[0.08] bg-white px-2.5 py-2 text-xs font-medium text-[#131517] focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={placeName}
+                  onChange={(e) => setPlaceName(e.target.value)}
+                  placeholder="장소명 (예: 설악산)"
+                  className="rounded-[9px] border border-black/[0.08] bg-white px-2.5 py-2 text-xs font-medium text-[#131517] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {QUICK_SPOT_PRESETS.slice(0, 6).map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => {
+                      setRegion(p.region);
+                      setCity(p.city);
+                      setPlaceName(p.label);
+                      setLat(p.lat);
+                      setLng(p.lng);
+                    }}
+                    className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#4b525c] ring-1 ring-black/[0.07] hover:text-[#131517]"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activePanel === "link" && (
+            <div className="mt-3 space-y-2.5 rounded-[14px] border border-black/[0.07] bg-[#f7f8f9] p-3.5">
+              {/* Sub-tabs: 명산·트래킹 | 완주 대회 | 세션 후기 */}
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { id: "mountain" as const, label: "명산 · 종주 · 트래킹 (221)", Icon: Mountain },
+                    { id: "race" as const, label: "완주 대회 (1,297)", Icon: Medal },
+                    { id: "session" as const, label: "세션 후기", Icon: Users },
+                  ] as const
+                ).map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setLinkTab(id)}
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11.5px] font-bold transition ${
+                      linkTab === id
+                        ? "bg-[#131517] text-white"
+                        : "bg-white text-[#5f6570] ring-1 ring-black/[0.07] hover:text-[#131517]"
+                    }`}
+                  >
+                    <Icon className="h-3 w-3" />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {linkTab === "mountain" && (
+                <div className="space-y-2">
                   <div className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8a9099]" />
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8a9099]" />
+                    <input
+                      type="text"
+                      value={trailSearch}
+                      onChange={(e) => setTrailSearch(e.target.value)}
+                      placeholder="산·종주·둘레길 검색 (예: 설악산, 화대종주, 올레 1코스)..."
+                      className="w-full rounded-[10px] border border-black/[0.08] bg-white py-2 pr-3 pl-8.5 text-xs font-medium text-[#131517] focus:border-[#131517] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {matchedTrails.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => handlePickTrail(t.id)}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                          linkedTrailId === t.id
+                            ? "bg-[#131517] text-white"
+                            : "bg-white text-[#3c4149] ring-1 ring-black/[0.07] hover:ring-black/25"
+                        }`}
+                      >
+                        {t.mountain_name} ({t.region})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {linkTab === "race" && (
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8a9099]" />
                     <input
                       type="text"
                       value={raceSearch}
                       onChange={(e) => setRaceSearch(e.target.value)}
-                      placeholder="대회 검색 (예: JTBC, 춘천마라톤, 코리아50K, 트랜스제주)..."
-                      className="w-full rounded-[9px] border border-black/[0.08] bg-[#f7f8f9] py-2 pr-3 pl-8 text-xs font-medium text-[#131517] focus:border-[#131517]/30 focus:bg-white focus:outline-none"
+                      placeholder="과거·현재 대회 검색 (예: JTBC, 춘천마라톤, 코리아50K)..."
+                      className="w-full rounded-[10px] border border-black/[0.08] bg-white py-2 pr-3 pl-8.5 text-xs font-medium text-[#131517] focus:border-[#131517] focus:outline-none"
                     />
                   </div>
-
-                  {raceSearch.trim() && (
-                    <div className="max-h-40 overflow-y-auto rounded-[10px] border border-black/[0.07] divide-y divide-black/[0.05]">
-                      {matchedRaces.map((r) => (
-                        <button
-                          key={r.id}
-                          type="button"
-                          onClick={() => handlePickCatalogRace(r)}
-                          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[#f7f8f9]"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate font-bold text-[#131517]">{r.name}</div>
-                            <div className="text-[11px] text-[#7d828c] tabular-nums">
-                              {r.event_date} · {r.region} {r.city} ·{" "}
-                              {r.category === "trail" ? "트레일" : "로드"}
-                            </div>
+                  <div className="max-h-36 overflow-y-auto rounded-[10px] border border-black/[0.07] bg-white divide-y divide-black/[0.05]">
+                    {matchedRaces.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => handlePickCatalogRace(r)}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[#f7f8f9]"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-bold text-[#131517]">{r.name}</div>
+                          <div className="text-[11px] text-[#7d828c] tabular-nums">
+                            {r.event_date} · {r.region} {r.city}
                           </div>
-                          {r.is_past && (
-                            <span className="shrink-0 rounded bg-[#eceef1] px-1.5 py-0.5 text-[10px] font-bold text-[#5f6570]">
-                              과거 대회
-                            </span>
-                          )}
-                        </button>
-                      ))}
-                      {matchedRaces.length === 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLinkedRaceName(raceSearch.trim());
-                            setLinkedRaceId(null);
-                            setLinkedRaceSeriesId(`custom:${raceSearch.trim()}`);
-                            if (!title.trim()) setTitle(`${raceSearch.trim()} 완주`);
-                            setRaceSearch("");
-                          }}
-                          className="flex w-full items-center gap-1.5 px-3 py-2.5 text-left text-xs font-bold text-[#1d63dc] hover:bg-[#e8f1fd]/50"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>&quot;{raceSearch.trim()}&quot; 직접 대회명으로 등록하기</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Selected / Editable Race Name */}
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={linkedRaceName}
-                      onChange={(e) => setLinkedRaceName(e.target.value)}
-                      placeholder="직접 입력도 가능 (예: 2026 고베마라톤, 2024 동아마라톤)"
-                      className="flex-1 rounded-[9px] border border-black/[0.08] bg-[#f7f8f9] px-3 py-1.5 text-xs font-bold text-[#131517] focus:border-[#131517]/30 focus:bg-white focus:outline-none"
-                    />
-                    {linkedRaceName && (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#e4f5ec] px-2 py-1 text-[10.5px] font-bold text-[#0d7a48]">
-                        <Check className="h-3 w-3" />
-                        족적 연결됨
-                      </span>
+                        </div>
+                        {r.is_past && (
+                          <span className="shrink-0 rounded bg-[#eceef1] px-1.5 py-0.5 text-[10px] font-bold text-[#5f6570]">
+                            과거
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                    {raceSearch.trim() && matchedRaces.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEntryKind("race");
+                          setLinkedRaceName(raceSearch.trim());
+                          setLinkedRaceId(null);
+                          setLinkedRaceSeriesId(`custom:${raceSearch.trim()}`);
+                          if (!title.trim()) setTitle(`${raceSearch.trim()} 완주`);
+                          setRaceSearch("");
+                          setActivePanel("none");
+                        }}
+                        className="flex w-full items-center gap-1.5 px-3 py-2.5 text-left text-xs font-bold text-[#1d63dc] hover:bg-[#e8f1fd]/50"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>&quot;{raceSearch.trim()}&quot; 직접 대회명으로 연결</span>
+                      </button>
                     )}
                   </div>
                 </div>
               )}
 
-              {entryKind === "mountain" && (
-                <div className="rounded-[14px] border border-amber-500/25 bg-white p-3.5 space-y-2">
-                  <div className="text-xs font-bold text-[#131517]">
-                    ⛰️ 산림청 100대 명산 · 둘레길 태그 (스탬프 자동 집계)
-                  </div>
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8a9099]" />
-                    <input
-                      type="text"
-                      value={trailSearch}
-                      onChange={(e) => setTrailSearch(e.target.value)}
-                      placeholder="산 이름 검색 (예: 북한산, 설악산, 한라산, 지리산)..."
-                      className="w-full rounded-[9px] border border-black/[0.08] bg-[#f7f8f9] py-2 pr-3 pl-8 text-xs font-medium text-[#131517] focus:border-[#131517]/30 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {matchedTrails.map((t) => {
-                      const active = linkedTrailId === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => handlePickTrail(t.id)}
-                          className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                            active
-                              ? "bg-[#131517] text-white"
-                              : "bg-[#f2f4f7] text-[#3c4149] hover:bg-[#e2e5ea]"
-                          }`}
-                        >
-                          {t.mountain_name} ({t.region})
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {entryKind === "session" && (
-                <div className="rounded-[14px] border border-indigo-500/20 bg-white p-3.5 space-y-2">
-                  <div className="text-xs font-bold text-[#131517]">
-                    👥 함께한 런맵 세션 연결 (세션 후기로 자동 묶임)
-                  </div>
+              {linkTab === "session" && (
+                <div className="space-y-1.5 max-h-36 overflow-y-auto">
                   {myRecentEvents.length === 0 ? (
-                    <p className="text-xs text-[#7d828c]">연결할 세션이 아직 없습니다.</p>
+                    <p className="py-2 text-xs text-[#7d828c]">연결할 세션이 아직 없습니다.</p>
                   ) : (
-                    <div className="grid grid-cols-1 gap-1.5 max-h-36 overflow-y-auto">
-                      {myRecentEvents.map((ev) => {
-                        const active = linkedEventId === ev.id;
-                        return (
-                          <button
-                            key={ev.id}
-                            type="button"
-                            onClick={() => handlePickEvent(ev)}
-                            className={`flex items-center justify-between rounded-[9px] border px-3 py-2 text-left text-xs transition ${
-                              active
-                                ? "border-[#131517] bg-[#131517] text-white"
-                                : "border-black/[0.07] bg-[#f7f8f9] text-[#131517] hover:bg-[#eceef1]"
-                            }`}
-                          >
-                            <span className="truncate font-bold">{ev.title}</span>
-                            <span className="ml-2 shrink-0 text-[10.5px] opacity-75 tabular-nums">
-                              {ev.start_at.slice(0, 10)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    myRecentEvents.map((ev) => (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => handlePickEvent(ev)}
+                        className={`flex w-full items-center justify-between rounded-[10px] border px-3 py-2 text-left text-xs transition ${
+                          linkedEventId === ev.id
+                            ? "border-[#131517] bg-[#131517] text-white"
+                            : "border-black/[0.07] bg-white text-[#131517] hover:bg-[#f2f4f7]"
+                        }`}
+                      >
+                        <span className="truncate font-bold">{ev.title}</span>
+                        <span className="ml-2 shrink-0 text-[10.5px] opacity-75 tabular-nums">
+                          {ev.start_at.slice(0, 10)}
+                        </span>
+                      </button>
+                    ))
                   )}
                 </div>
               )}
-
-              {/* 3. Title + Activity Date */}
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_160px]">
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="오늘의 아웃도어 제목 (예: 반포한강 새벽 10K 이지런)"
-                  maxLength={120}
-                  className="w-full rounded-[12px] border border-black/[0.09] bg-white px-3.5 py-2.5 text-[15px] font-bold text-[#131517] placeholder:text-[#9aa0a8] focus:border-[#131517]/40 focus:outline-none"
-                />
-                <div className="relative">
-                  <Calendar className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#7d828c]" />
-                  <input
-                    type="date"
-                    value={activityDate}
-                    onChange={(e) => setActivityDate(e.target.value)}
-                    required
-                    className="w-full rounded-[12px] border border-black/[0.09] bg-white py-2.5 pr-2.5 pl-8.5 text-xs font-bold tabular-nums text-[#131517] focus:border-[#131517]/40 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* 4. Activity Type Row */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { id: "running" as const, label: "러닝", Icon: Footprints },
-                    { id: "trail" as const, label: "트레일러닝", Icon: Mountain },
-                    { id: "hiking" as const, label: "하이킹", Icon: Compass },
-                    { id: "trekking" as const, label: "트래킹", Icon: Trees },
-                  ] as const
-                ).map((a) => {
-                  const Icon = a.Icon;
-                  const active = activityType === a.id;
-                  return (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => setActivityType(a.id)}
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
-                        active
-                          ? "bg-[#131517] text-white"
-                          : "bg-white text-[#5f6570] ring-1 ring-black/[0.08] hover:text-[#131517]"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{a.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* 5. Metrics Row */}
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <div className="rounded-[11px] border border-black/[0.07] bg-white px-3 py-2">
-                  <label className="block text-[10px] font-bold text-[#7d828c]">거리 (km)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    value={distanceKm}
-                    onChange={(e) => setDistanceKm(e.target.value)}
-                    placeholder="10.0"
-                    className="mt-0.5 w-full text-sm font-bold tabular-nums text-[#131517] focus:outline-none"
-                  />
-                </div>
-                <div className="rounded-[11px] border border-black/[0.07] bg-white px-3 py-2">
-                  <label className="block text-[10px] font-bold text-[#7d828c]">상승고도 (m)</label>
-                  <input
-                    type="number"
-                    step="10"
-                    min="0"
-                    value={elevationGainM}
-                    onChange={(e) => setElevationGainM(e.target.value)}
-                    placeholder="350"
-                    className="mt-0.5 w-full text-sm font-bold tabular-nums text-[#131517] focus:outline-none"
-                  />
-                </div>
-                <div className="rounded-[11px] border border-black/[0.07] bg-white px-3 py-2">
-                  <label className="block text-[10px] font-bold text-[#7d828c]">완주/소요 시간</label>
-                  <input
-                    type="text"
-                    value={finishTimeText}
-                    onChange={(e) => setFinishTimeText(e.target.value)}
-                    placeholder="예: 3:42:10"
-                    className="mt-0.5 w-full text-sm font-bold tabular-nums text-[#131517] focus:outline-none"
-                  />
-                </div>
-                <div className="rounded-[11px] border border-black/[0.07] bg-white px-3 py-2">
-                  <label className="block text-[10px] font-bold text-[#7d828c]">페이스 / 강도</label>
-                  <input
-                    type="text"
-                    value={paceText}
-                    onChange={(e) => setPaceText(e.target.value)}
-                    placeholder="5:15/km"
-                    className="mt-0.5 w-full text-sm font-bold tabular-nums text-[#131517] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* 6. Location (for Footprint Map) */}
-              <div className="rounded-[13px] border border-black/[0.07] bg-white p-3 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#3c4149]">
-                  <MapPin className="h-3.5 w-3.5 text-[#7d828c]" />
-                  <span>위치 (내 족적 지도에 표시됨)</span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <select
-                    value={region}
-                    onChange={(e) => {
-                      const nextReg = e.target.value;
-                      setRegion(nextReg);
-                      const def = REGION_DEFAULT_COORDS[nextReg];
-                      if (def) {
-                        setCity(def.city);
-                        setLat(def.lat);
-                        setLng(def.lng);
-                      }
-                    }}
-                    className="rounded-[9px] border border-black/[0.08] bg-[#f7f8f9] px-2.5 py-1.5 text-xs font-semibold text-[#131517] focus:outline-none"
-                  >
-                    {REGIONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                    <option value="해외">해외</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={placeName}
-                    onChange={(e) => setPlaceName(e.target.value)}
-                    placeholder="장소명 (예: 반포한강공원, 고베시)"
-                    className="col-span-2 rounded-[9px] border border-black/[0.08] bg-[#f7f8f9] px-2.5 py-1.5 text-xs font-medium text-[#131517] focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {QUICK_SPOT_PRESETS.slice(0, 6).map((sp) => (
-                    <button
-                      key={sp.label}
-                      type="button"
-                      onClick={() => {
-                        setRegion(sp.region);
-                        setCity(sp.city);
-                        setPlaceName(sp.label);
-                        setLat(sp.lat);
-                        setLng(sp.lng);
-                      }}
-                      className="rounded-full bg-[#f2f4f7] px-2 py-0.5 text-[10.5px] font-semibold text-[#5f6570] hover:bg-[#e2e5ea] hover:text-[#131517]"
-                    >
-                      {sp.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 7. Memo */}
-              <textarea
-                value={memo}
-                onChange={(e) => setMemo(e.target.value)}
-                rows={3}
-                maxLength={2000}
-                placeholder="그날의 날씨, 코스 컨디션, 함께 달린 추억을 남겨보세요..."
-                className="w-full resize-none rounded-[12px] border border-black/[0.08] bg-white p-3 text-xs leading-relaxed font-medium text-[#131517] placeholder:text-[#9aa0a8] focus:border-[#131517]/35 focus:outline-none"
-              />
-
-              {error && (
-                <div className="rounded-[10px] bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
-                  {error}
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={submitting || uploadingPhoto}
-                className="flex w-full items-center justify-center gap-1.5 rounded-[12px] bg-[#131517] py-3 text-sm font-bold text-white shadow-sm transition hover:bg-black disabled:opacity-50"
-              >
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                <span>아웃도어 기록 저장하기</span>
-              </button>
             </div>
+          )}
+
+          {error && (
+            <div className="mt-3 rounded-[10px] border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+              {error}
+            </div>
+          )}
+        </div>
+
+        {/* 3. Clean Footer Bar (Mockup 1 Exact Feel) */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-black/[0.06] bg-white px-5 py-3.5 sm:px-6">
+          <span className="hidden text-[11.5px] font-medium text-[#8a9099] sm:inline">
+            사진은 WebP로 자동 최적화되어 저장됩니다
+          </span>
+          <div className="ml-auto flex items-center gap-2">
+            {photos.length === 0 && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.1] bg-white px-3.5 py-2 text-xs font-bold text-[#3c4149] transition hover:border-black/25 hover:text-[#131517]"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                <span>사진 추가</span>
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={submitting || uploadingPhoto}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#131517] px-5 py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:bg-black active:scale-95 disabled:opacity-60"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>저장 중...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{user ? "지도에 추억 저장하기" : "로그인 후 저장하기"}</span>
+                </>
+              )}
+            </button>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   );
 };
