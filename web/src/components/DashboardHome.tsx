@@ -455,7 +455,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                 <div className="min-w-0">
                   <div className="text-[16px] font-bold text-[#131517]">하이킹 · 트래킹</div>
                   <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
-                    총 {HIKING_TRAILS.length}개 명산·둘레길 · GPX 고도표 &amp; 실시간 기상
+                    산림청 100대 명산 전체 · 총 {HIKING_TRAILS.length}개 코스 &amp; 앱 내 GPX 지도
                   </div>
                 </div>
               </div>

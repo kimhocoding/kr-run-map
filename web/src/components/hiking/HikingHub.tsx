@@ -38,7 +38,13 @@ interface HikingHubProps {
 
 type HikingTab = "all" | "mountain" | "trekking" | "beginner" | "bookmarks";
 type DurationBucket = "all" | "short" | "medium" | "long";
-type HikingSort = "featured" | "distance_asc" | "elevation_asc" | "elevation_desc";
+type HikingSort =
+  | "featured"
+  | "kfs_alpha"
+  | "max_ele_desc"
+  | "distance_asc"
+  | "elevation_asc"
+  | "elevation_desc";
 
 const BOOKMARK_KEY = "kr-run-map:hiking-bookmarks:v1";
 
@@ -56,6 +62,8 @@ const PROVINCE_OPTIONS = [
 
 const METRO_OPTIONS = [
   { value: "서울", label: "서울" },
+  { value: "인천", label: "인천" },
+  { value: "대구", label: "대구" },
   { value: "부산", label: "부산" },
   { value: "울산", label: "울산" },
   { value: "광주", label: "광주" },
@@ -154,9 +162,9 @@ export const HikingHub: React.FC<HikingHubProps> = ({
       }
       if (durationFilter === "long" && t.duration_hours <= 5) return false;
       if (q) {
-        const hay = `${t.name} ${t.subtitle} ${t.region} ${t.city} ${t.trailhead} ${t.badges.join(
-          " "
-        )}`.toLowerCase();
+        const hay = `${t.mountain_name} ${t.peak_name ?? ""} ${t.name} ${t.route_name} ${
+          t.subtitle
+        } ${t.region} ${t.city} ${t.trailhead} ${t.badges.join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -183,11 +191,17 @@ export const HikingHub: React.FC<HikingHubProps> = ({
       return true;
     });
     const sorted = [...list];
-    if (sortBy === "distance_asc") sorted.sort((a, b) => a.distance_km - b.distance_km);
-    else if (sortBy === "elevation_asc")
+    if (sortBy === "kfs_alpha") {
+      sorted.sort((a, b) => (a.kfs_number ?? 999) - (b.kfs_number ?? 999));
+    } else if (sortBy === "max_ele_desc") {
+      sorted.sort((a, b) => b.max_elevation_m - a.max_elevation_m);
+    } else if (sortBy === "distance_asc") {
+      sorted.sort((a, b) => a.distance_km - b.distance_km);
+    } else if (sortBy === "elevation_asc") {
       sorted.sort((a, b) => a.elevation_gain_m - b.elevation_gain_m);
-    else if (sortBy === "elevation_desc")
+    } else if (sortBy === "elevation_desc") {
       sorted.sort((a, b) => b.elevation_gain_m - a.elevation_gain_m);
+    }
     return sorted;
   }, [baseFiltered, activeTab, bookmarks, sortBy]);
 
@@ -296,9 +310,8 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               <span>{clockLabel}</span>
               <span className="text-white/40">·</span>
               <span>
-                명산 {HIKING_TRAILS.filter((t) => t.type === "mountain").length}곳 · 둘레길·트래킹{" "}
-                {HIKING_TRAILS.filter((t) => t.type === "trekking").length}곳 · 전 코스 GPX 고도표 &
-                실시간 기상
+                산림청 100대 명산 {HIKING_TRAILS.filter((t) => t.type === "mountain").length}곳 완전체 · 둘레길{" "}
+                {HIKING_TRAILS.filter((t) => t.type === "trekking").length}곳 · 전 코스 앱 내 GPX 지도 &amp; 권장 코스 가이드
               </span>
             </div>
 
@@ -352,6 +365,8 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                     className="h-8 appearance-none rounded-[9px] bg-[#eceef1] pr-6.5 pl-2.5 text-xs font-semibold text-[#3c4149] transition hover:bg-[#e2e5ea] focus:outline-none cursor-pointer"
                   >
                     <option value="featured">추천순</option>
+                    <option value="kfs_alpha">가나다순 (100대 명산)</option>
+                    <option value="max_ele_desc">고도 높은순</option>
                     <option value="distance_asc">거리 짧은순</option>
                     <option value="elevation_asc">상승고도 낮은순</option>
                     <option value="elevation_desc">상승고도 높은순</option>
@@ -573,25 +588,38 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                       <div className="min-w-0 flex-1 space-y-1.5">
                         {/* Top Provenance Badges */}
                         <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
+                          {trail.kfs_number && (
+                            <span className="rounded-[5px] bg-[#131517] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                              100대 명산 #{String(trail.kfs_number).padStart(2, "0")}
+                            </span>
+                          )}
                           <span className={`rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-bold ${diff.bg} ${diff.text}`}>
                             {trail.difficulty_label}
                           </span>
-                          {trail.badges.slice(0, 2).map((b) => (
-                            <span
-                              key={b}
-                              className="rounded-[5px] bg-[#eef2f7] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1f3b5c]"
-                            >
-                              {b}
-                            </span>
-                          ))}
+                          <span className="rounded-[5px] bg-[#f2f4f7] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#3c4149]">
+                            {trail.route_type}
+                          </span>
+                          {trail.badges
+                            .filter((b) => b !== "100대 명산")
+                            .slice(0, 1)
+                            .map((b) => (
+                              <span
+                                key={b}
+                                className="rounded-[5px] bg-[#eef2f7] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1f3b5c]"
+                              >
+                                {b}
+                              </span>
+                            ))}
                           <span className="text-[#8a9099] tabular-nums">{trail.duration_label}</span>
                         </div>
 
-                        {/* Title & Subtitle */}
+                        {/* Title & Recommended Route Summary */}
                         <h3 className="text-[16px] font-bold leading-snug tracking-[-0.015em] text-[#131517] sm:text-[17px]">
                           {trail.name}
                         </h3>
-                        <p className="truncate text-[12.5px] text-[#6b707a]">{trail.subtitle}</p>
+                        <p className="truncate text-[12px] font-semibold text-[#0d7a48]">
+                          권장 코스 · {trail.route_name}
+                        </p>
 
                         {/* Trailhead */}
                         <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#6b707a]">
@@ -664,8 +692,8 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                 대한민국 하이킹 가이드
               </h3>
               <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#6b707a]">
-                코스를 클릭하면 <strong>지도 위 GPX 경로선 · 경사도 고도표 · 실시간 산행 기상</strong>과
-                주차·대중교통 정보를 바로 확인할 수 있습니다.
+                <strong>산림청 100대 명산 전체</strong>의 앱 내 GPX 지도, 경사도 고도표, 구간별
+                권장 코스 가이드와 실시간 기상을 한 화면에서 바로 확인하세요.
               </p>
 
               {/* Clickable 4-Metric Strip */}
@@ -705,19 +733,18 @@ export const HikingHub: React.FC<HikingHubProps> = ({
             </div>
 
             {/* Live Interactive Hiking Map */}
-            <div className="overflow-hidden rounded-[14px] border border-black/[0.08] bg-white shadow-[0_1px_4px_rgba(19,21,23,0.04)]">
-              <div className="h-[310px] w-full">
-                <HikingMap
-                  trails={filteredTrails}
-                  selectedTrail={selectedTrail}
-                  hoveredTrailId={hoveredTrailId}
-                  activeCourse={activeCourse}
-                  hoverCoursePoint={hoverCoursePoint}
-                  onSelectTrail={handleSelectTrail}
-                  compact
-                  onExpandFullMap={() => setFullMapOpen(true)}
-                />
-              </div>
+            <div className="overflow-hidden rounded-[14px] bg-white shadow-[0_1px_4px_rgba(19,21,23,0.04)]">
+              <HikingMap
+                mode="overview"
+                trails={filteredTrails}
+                selectedTrail={selectedTrail}
+                hoveredTrailId={hoveredTrailId}
+                activeCourse={activeCourse}
+                hoverCoursePoint={hoverCoursePoint}
+                onSelectTrail={handleSelectTrail}
+                onExpand={() => setFullMapOpen(true)}
+                className="h-[320px] w-full"
+              />
             </div>
 
             {/* Live Related Sessions Quick Card */}
@@ -766,35 +793,40 @@ export const HikingHub: React.FC<HikingHubProps> = ({
           </div>
           <div className="min-h-0 flex-1">
             <HikingMap
+              mode="overview"
               trails={filteredTrails}
               selectedTrail={selectedTrail}
               hoveredTrailId={hoveredTrailId}
               activeCourse={activeCourse}
               hoverCoursePoint={hoverCoursePoint}
-              onSelectTrail={handleSelectTrail}
+              onSelectTrail={(t) => {
+                setFullMapOpen(false);
+                handleSelectTrail(t);
+              }}
+              className="h-full w-full rounded-none border-0"
             />
           </div>
         </div>
       )}
 
       {/* =====================================================================
-          4. LUMA SLIDE-OVER HIKING DETAIL SHEET
+          4. LUMA SLIDE-OVER HIKING DETAIL SHEET (Embedded In-App GPX + Course Guide)
       ===================================================================== */}
       {selectedTrail && activeCourse && (
         <div className="fixed inset-0 z-[810] flex justify-end">
           <div
-            className="fixed inset-0 bg-black/28 backdrop-blur-[1.5px] transition-opacity"
+            className="fixed inset-0 bg-black/32 backdrop-blur-[1.5px] transition-opacity"
             onClick={handleCloseDetail}
           />
-          <div className="relative z-10 h-full w-full max-w-[510px] shadow-2xl">
+          <div className="relative z-10 h-full w-full max-w-[660px] shadow-2xl">
             <HikingDetail
               trail={selectedTrail}
               course={activeCourse}
               relatedSessions={relatedSessions}
               isBookmarked={bookmarks.has(selectedTrail.id)}
-              onToggleBookmark={toggleBookmark}
+              onToggleBookmark={() => toggleBookmark(selectedTrail.id)}
               onHoverCoursePoint={setHoverCoursePoint}
-              onOpenCreateSession={(tpl) => {
+              onCreateSessionFromTrail={(tpl) => {
                 handleCloseDetail();
                 onOpenCreateSession(tpl);
               }}
