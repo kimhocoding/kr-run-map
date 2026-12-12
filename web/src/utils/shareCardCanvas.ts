@@ -144,8 +144,8 @@ export async function renderOutdoorShareCard(
   // 2. Top Row: Brand Wordmark + Date Pill
   ctx.font = `800 34px ${fontFamily}`;
   ctx.fillStyle = "#ffffff";
-  ctx.fillText("runmap", padX, topY + 28);
-  const brandW = ctx.measureText("runmap").width;
+  ctx.fillText("Back to Raw", padX, topY + 28);
+  const brandW = ctx.measureText("Back to Raw").width;
   ctx.fillStyle = "rgba(255,255,255,0.68)";
   ctx.fillText("✦", padX + brandW + 4, topY + 28);
 
@@ -194,7 +194,7 @@ export async function renderOutdoorShareCard(
 
   // Location & Author
   const locationStr = [log.region, log.city, log.place_name].filter(Boolean).join(" · ");
-  const authorStr = log.user?.display_name ? `@${log.user.display_name}` : "런맵 러너";
+  const authorStr = log.user?.display_name ? `@${log.user.display_name}` : "Back to Raw 러너";
   ctx.font = `600 28px ${fontFamily}`;
   ctx.fillStyle = "rgba(255,255,255,0.82)";
   ctx.fillText(
@@ -256,7 +256,7 @@ export async function renderOutdoorShareCard(
   ctx.font = `600 22px ${fontFamily}`;
   ctx.fillStyle = "rgba(255,255,255,0.58)";
   ctx.fillText(
-    "RUNMAP KOREA · MY OUTDOOR MAP",
+    "BACK TO RAW · MOVE TIME OUTSIDE",
     padX,
     height - Math.max(30, bottomMargin - 46)
   );

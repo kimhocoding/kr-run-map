@@ -229,7 +229,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
         {/* Centered Editorial Copy & Primary CTA */}
         <div className="relative z-10 mx-auto max-w-[580px] text-center">
           <div className="mb-3 inline-flex items-center gap-1.5 text-[15px] font-bold tracking-[-0.02em] text-[#7d828c]">
-            <span>runmap</span>
+            <span>Back to Raw</span>
             <span className="text-[#9aa0a8]">✦</span>
           </div>
 

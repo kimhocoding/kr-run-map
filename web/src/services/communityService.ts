@@ -431,7 +431,7 @@ export function signInDemoUser(displayName: string, email?: string): UserProfile
   const user: UserProfile = {
     id: `demo-user-${displayName.trim().toLowerCase().replace(/[^0-9a-z가-힣]/g, "") || "runner"}`,
     display_name: displayName.trim() || "호진 러너",
-    email: email?.trim() || "runner@runmap.kr",
+    email: email?.trim() || "runner@backtoraw.kr",
     is_demo: true,
   };
   try {
@@ -690,7 +690,7 @@ export function downloadMeetupIcs(event: CommunityEvent): void {
     event.description,
     event.pace_or_level ? `페이스/난이도: ${event.pace_or_level}` : "",
     event.open_chat_url ? `오픈채팅/연락: ${event.open_chat_url}` : "",
-    "출처: 런맵 코리아 커뮤니티 모임",
+    "출처: Back to Raw 커뮤니티 세션",
   ]
     .filter(Boolean)
     .join("\\n");

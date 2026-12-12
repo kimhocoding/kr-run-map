@@ -77,7 +77,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleDemoLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    const user = signInDemoUser(demoName, email || "runner@runmap.kr");
+    const user = signInDemoUser(demoName, email || "runner@backtoraw.kr");
     onAuthenticated(user);
     onClose();
   };
@@ -92,7 +92,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <User className="h-5 w-5" />
             </div>
             <h3 className="text-[20px] font-bold tracking-[-0.02em] text-[#131517]">
-              {mode === "signup" ? "5초 간편 가입" : "런맵 로그인"}
+              {mode === "signup" ? "5초 간편 가입" : "Back to Raw 로그인"}
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-[#6b707a]">
               {reason ||

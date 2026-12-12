@@ -45,7 +45,7 @@ function main() {
     fs.mkdirSync(raceDir, { recursive: true });
 
     const dists = (r.distances || []).map((d) => d.label).join(" · ");
-    const title = `${r.name} 일정 · 접수일 · 코스 | 런맵 코리아`;
+    const title = `${r.name} 일정 · 접수일 · 코스 | Back to Raw`;
     const desc = `${r.event_date}${r.is_predicted ? " (예상)" : ""} · ${r.location.region} ${
       r.location.city
     } ${r.location.venue} · 종목: ${dists}${r.has_gpx ? " · GPX 고도표 제공" : ""}`;

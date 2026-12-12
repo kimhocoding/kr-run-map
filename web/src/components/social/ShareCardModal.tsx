@@ -40,7 +40,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({ log, onClose }) 
     if (!dataUrl) return;
     const a = document.createElement("a");
     a.href = dataUrl;
-    a.download = `runmap-${log.activity_date}-${format}.png`;
+    a.download = `backtoraw-${log.activity_date}-${format}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();

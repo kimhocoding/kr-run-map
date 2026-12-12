@@ -245,7 +245,7 @@ export function downloadHikingGpx(trail: HikingTrail, course: CourseData): void 
     .join("\n");
 
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="RunMap Korea 100대 명산 GPX" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Back to Raw GPX" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata>
     <name>${esc(trail.name)}</name>
     <desc>${esc(trail.route_name)}</desc>

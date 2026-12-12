@@ -707,7 +707,7 @@ export const App: React.FC = () => {
                   isDarkHeader ? "text-white hover:text-white/90" : "text-[#131517] hover:opacity-75"
                 }`}
               >
-                runmap
+                Back to Raw
                 <span className={isDarkHeader ? "text-white/60" : "text-[#8a9099]"}>✦</span>
               </button>
 
@@ -1423,7 +1423,7 @@ export const App: React.FC = () => {
           </button>
 
           <span className="hidden text-[15px] font-bold tracking-[-0.03em] text-[#131517] sm:inline">
-            runmap<span className="text-[#7e9ab8]">✦</span>
+            Back to Raw<span className="text-[#7e9ab8]">✦</span>
           </span>
         </div>
 
