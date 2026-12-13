@@ -56,7 +56,7 @@ export const MiniLocationMap: React.FC<MiniLocationMapProps> = ({
   lat,
   lng,
   zoom = 11.5,
-  pinColor = "#4f46e5",
+  pinColor = "#2d4239",
   interactive = true,
   onPickLatLng,
   className = "h-36 w-full",

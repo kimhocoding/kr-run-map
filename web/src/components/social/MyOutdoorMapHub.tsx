@@ -53,7 +53,7 @@ interface MyOutdoorMapHubProps {
   onBackToMyMap?: () => void;
 }
 
-type KindTab = "all" | "race" | "mountain" | "trek_daily";
+type KindTab = "all" | "road_race" | "trail_race" | "hiking" | "trek_daily";
 
 const THEME_GRADIENT: Record<string, string> = {
   midnight: "from-[#4e4a41] via-[#37342e] to-[#272520]",
@@ -124,24 +124,26 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
 
   const filteredLogs = useMemo(() => {
     return yearFiltered.filter((l) => {
-      if (kindTab === "race") return l.entry_kind === "race";
-      if (kindTab === "mountain") {
-        if (l.entry_kind === "mountain") return true;
-        if (l.linked_trail_id) {
-          const tr = HIKING_TRAILS.find((t) => t.id === l.linked_trail_id);
-          return tr ? tr.type !== "trekking" : true;
-        }
-        return false;
-      }
-      if (kindTab === "trek_daily") {
-        if (l.entry_kind === "daily" || l.entry_kind === "session") return true;
-        if (l.activity_type === "trekking") return true;
-        if (l.linked_trail_id) {
-          const tr = HIKING_TRAILS.find((t) => t.id === l.linked_trail_id);
-          return tr?.type === "trekking";
-        }
-        return false;
-      }
+      const isRace = l.entry_kind === "race";
+      const isTrailRace =
+        isRace && (l.linked_race_category === "trail" || l.activity_type === "trail");
+      const isRoadRace = isRace && !isTrailRace;
+
+      const linkedTrail = l.linked_trail_id
+        ? HIKING_TRAILS.find((t) => t.id === l.linked_trail_id)
+        : null;
+      const isTrekkingTrail = linkedTrail?.type === "trekking";
+      const isHiking =
+        !isRace &&
+        !isTrekkingTrail &&
+        (l.entry_kind === "mountain" ||
+          l.activity_type === "hiking" ||
+          (linkedTrail ? linkedTrail.type === "mountain" || linkedTrail.type === "traverse" : false));
+
+      if (kindTab === "road_race") return isRoadRace;
+      if (kindTab === "trail_race") return isTrailRace;
+      if (kindTab === "hiking") return isHiking;
+      if (kindTab === "trek_daily") return !isRace && !isHiking;
       return true;
     });
   }, [yearFiltered, kindTab]);
@@ -302,9 +304,10 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
             {(
               [
                 { id: "all" as const, label: "전체", count: yearFiltered.length },
-                { id: "race" as const, label: "완주 대회", count: null },
-                { id: "mountain" as const, label: "100대 명산", count: null },
-                { id: "trek_daily" as const, label: "트래킹 · 일상", count: null },
+                { id: "road_race" as const, label: "러닝 대회", count: null },
+                { id: "trail_race" as const, label: "트레일 대회", count: null },
+                { id: "hiking" as const, label: "하이킹 / 종주", count: null },
+                { id: "trek_daily" as const, label: "트래킹 / 일상", count: null },
               ] as const
             ).map((pill) => {
               const active = kindTab === pill.id;
@@ -500,13 +503,6 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
-
-                  {/* Step Badge Top-Left when chronological line is active */}
-                  {chronologicalLogs.length >= 2 && activeIdx >= 0 && (
-                    <span className="absolute top-2.5 left-2.5 rounded-full bg-[#2d4239]/90 px-2.5 py-0.5 text-[10.5px] font-extrabold text-white backdrop-blur-xs tabular-nums">
-                      #{activeIdx + 1} / {chronologicalLogs.length}
-                    </span>
-                  )}
                 </div>
 
                 {/* Date & Kind Pills */}

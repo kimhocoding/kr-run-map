@@ -51,11 +51,7 @@ function getShortPlace(log: OutdoorLog): string {
     .slice(0, 7);
 }
 
-function buildSquarePhotoPinHtml(
-  log: OutdoorLog,
-  isActive: boolean,
-  orderNum: number | null
-): string {
+function buildSquarePhotoPinHtml(log: OutdoorLog, isActive: boolean): string {
   const accent = getPinAccent(log);
   const place = escapeHtml(getShortPlace(log));
   const photo = log.photos?.[0] || "";
@@ -75,12 +71,8 @@ function buildSquarePhotoPinHtml(
   const countBadge =
     photoCount > 1 ? `<span class="rm-photo-pin-count">${photoCount}</span>` : "";
 
-  const orderBadge =
-    orderNum !== null ? `<span class="rm-photo-pin-order">${orderNum}</span>` : "";
-
   return `<div class="rm-photo-pin-wrap${isActive ? " is-active" : ""}">
     <div class="rm-photo-pin-frame">
-      ${orderBadge}
       ${countBadge}
       <div class="rm-photo-pin-media">${mediaInner}</div>
     </div>
@@ -237,7 +229,7 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleLoadedRef = useRef(false);
   const markersRef = useRef<
-    Map<string, { marker: maplibregl.Marker; el: HTMLDivElement; log: OutdoorLog; orderNum: number }>
+    Map<string, { marker: maplibregl.Marker; el: HTMLDivElement; log: OutdoorLog }>
   >(new Map());
   const [mapReady, setMapReady] = useState(false);
 
@@ -385,16 +377,11 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
     markersRef.current.forEach(({ marker }) => marker.remove());
     markersRef.current.clear();
 
-    orderedGeoLogs.forEach((log, idx) => {
-      const orderNum = idx + 1;
+    orderedGeoLogs.forEach((log) => {
       const isActive = log.id === activePinId;
       const el = document.createElement("div");
       el.style.zIndex = isActive ? "30" : "5";
-      el.innerHTML = buildSquarePhotoPinHtml(
-        log,
-        isActive,
-        showArcs && orderedGeoLogs.length >= 2 ? orderNum : null
-      );
+      el.innerHTML = buildSquarePhotoPinHtml(log, isActive);
 
       el.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -406,7 +393,7 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
       const marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
         .setLngLat([log.lng as number, log.lat as number])
         .addTo(map);
-      markersRef.current.set(log.id, { marker, el, log, orderNum });
+      markersRef.current.set(log.id, { marker, el, log });
     });
 
     if (orderedGeoLogs.length > 0) {
@@ -432,15 +419,14 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderedGeoLogs, onSelectLog, onHoverLog]);
 
-  // Update active pin highlight & order badge visibility without remounting markers
+  // Update active pin highlight without remounting markers
   useEffect(() => {
-    const showOrder = showArcs && orderedGeoLogs.length >= 2;
-    markersRef.current.forEach(({ el, log, orderNum }, id) => {
+    markersRef.current.forEach(({ el, log }, id) => {
       const active = id === activePinId;
       el.style.zIndex = active ? "30" : "5";
-      el.innerHTML = buildSquarePhotoPinHtml(log, active, showOrder ? orderNum : null);
+      el.innerHTML = buildSquarePhotoPinHtml(log, active);
     });
-  }, [activePinId, showArcs, orderedGeoLogs.length]);
+  }, [activePinId]);
 
   // Smoothly fly to focused memory when stepping through timeline or clicking pin
   useEffect(() => {
