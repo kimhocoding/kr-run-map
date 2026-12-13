@@ -1,20 +1,15 @@
 import React, { useMemo } from "react";
-import {
-  ArrowRight,
-  Compass,
-  Footprints,
-  Mountain,
-  Plus,
-  Users,
-} from "lucide-react";
+import { ArrowRight, Map as MapIcon, Plus } from "lucide-react";
 import type { RaceEdition } from "../types/race";
 import {
   ACTIVITY_META,
   type ActivityType,
   type CommunityEvent,
+  type UserProfile,
 } from "../types/community";
+import type { OutdoorLog } from "../types/social";
 import { isStrictlyOpenNow } from "../utils/raceUtils";
-import { HIKING_TRAILS } from "../data/hikingTrails";
+import { KFS_100_COUNT, TRAVERSE_COUNT, TREKKING_COUNT } from "../data/hikingTrails";
 import { EventPoster } from "./community/EventPoster";
 
 export interface SessionTemplatePreset {
@@ -98,10 +93,14 @@ export const QUICK_SESSION_TEMPLATES: SessionTemplatePreset[] = [
 interface DashboardHomeProps {
   events: CommunityEvent[];
   races: RaceEdition[];
+  outdoorLogs: OutdoorLog[];
+  currentUser: UserProfile | null;
   onNavigateSessions: () => void;
+  onNavigateMyOutdoorMap: () => void;
   onNavigateRoadRaces: () => void;
   onNavigateTrailRaces: () => void;
   onNavigateHiking: () => void;
+  onNavigateTrekking: () => void;
   onSelectSession: (ev: CommunityEvent) => void;
   onOpenCreateSession: (template?: SessionTemplatePreset) => void;
 }
@@ -120,10 +119,14 @@ function formatCompactSessionDate(iso: string): string {
 export const DashboardHome: React.FC<DashboardHomeProps> = ({
   events,
   races,
+  outdoorLogs,
+  currentUser,
   onNavigateSessions,
+  onNavigateMyOutdoorMap,
   onNavigateRoadRaces,
   onNavigateTrailRaces,
   onNavigateHiking,
+  onNavigateTrekking,
   onSelectSession,
   onOpenCreateSession,
 }) => {
@@ -131,6 +134,16 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
     () => events.filter((e) => e.status !== "cancelled"),
     [events]
   );
+
+  const myMapStats = useMemo(() => {
+    if (!currentUser) return null;
+    const mine = outdoorLogs.filter((l) => l.user_id === currentUser.id);
+    return {
+      total: mine.length,
+      races: mine.filter((l) => l.entry_kind === "race").length,
+      mountains: new Set(mine.map((l) => l.linked_trail_id).filter(Boolean)).size,
+    };
+  }, [outdoorLogs, currentUser]);
 
   const raceStats = useMemo(() => {
     const roadAll = races.filter((r) => r.category === "road");
@@ -144,96 +157,48 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
   }, [races]);
 
   return (
-    <div className="w-full">
+    <div className="w-full bg-[#f6f5f1] text-[#171816]">
       {/* =====================================================================
-          1. LUMA.COM ULTRA-CLEAN CENTERED HERO (Floating Posters + Sessions Core)
+          1. BACK TO RAW — RAW STONE & CONTOUR EDITORIAL HERO (Option 1)
       ===================================================================== */}
-      <section className="relative overflow-hidden border-b border-black/[0.04] bg-gradient-to-b from-[#e6e9f4]/70 via-[#f5f6fa] to-[#f7f8f9] px-5 pt-16 pb-20 sm:pt-24 sm:pb-26">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/2 h-[340px] w-[720px] -translate-x-1/2 rounded-full opacity-55 blur-3xl"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(139,92,246,0.16) 0%, rgba(59,130,246,0.14) 45%, rgba(245,158,11,0.08) 100%)",
-          }}
-        />
-
-        {/* Floating Luma-Style Square Event Poster Tiles (Desktop) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none mx-auto hidden max-w-[1260px] lg:block"
-        >
-          <div className="absolute top-14 left-[5%] -rotate-6 rounded-[20px] border-4 border-white shadow-[0_18px_40px_rgba(19,21,23,0.12)]">
-            <EventPoster
-              activityType="running"
-              coverTheme="midnight"
-              distanceKm={10}
-              region="한강"
-              footerLabel="새벽 이지런"
-              size="lg"
-            />
-          </div>
-          <div className="absolute bottom-12 left-[10%] rotate-3 rounded-[20px] border-4 border-white shadow-[0_18px_40px_rgba(19,21,23,0.12)]">
-            <EventPoster
-              activityType="trail"
-              coverTheme="forest"
-              distanceKm={20}
-              region="북한산"
-              footerLabel="능선 트레일"
-              size="md"
-            />
-          </div>
-          <div className="absolute top-12 right-[6%] rotate-6 rounded-[20px] border-4 border-white shadow-[0_18px_40px_rgba(19,21,23,0.12)]">
-            <EventPoster
-              activityType="hiking"
-              coverTheme="sunrise"
-              distanceKm={8}
-              region="설악산"
-              footerLabel="일출 하이킹"
-              size="lg"
-            />
-          </div>
-          <div className="absolute bottom-12 right-[11%] -rotate-3 rounded-[20px] border-4 border-white shadow-[0_18px_40px_rgba(19,21,23,0.12)]">
-            <EventPoster
-              activityType="trekking"
-              coverTheme="alpine"
-              distanceKm={12}
-              region="제주"
-              footerLabel="숲길 트래킹"
-              size="md"
-            />
-          </div>
-        </div>
-
-        {/* Centered Editorial Copy & Primary CTA */}
-        <div className="relative z-10 mx-auto max-w-[580px] text-center">
-          <div className="mb-3 inline-flex items-center gap-1.5 text-[15px] font-bold tracking-[-0.02em] text-[#7d828c]">
-            <span>runmap</span>
-            <span className="text-[#9aa0a8]">✦</span>
+      <section className="btr-contour-bg relative overflow-hidden border-b border-[#171816]/[0.09] bg-[#f6f5f1] px-5 pt-16 pb-20 sm:pt-24 sm:pb-24">
+        <div className="relative z-10 mx-auto max-w-[600px] text-center">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#171816]/[0.09] bg-[#fdfcfa] px-3.5 py-1.5 text-[11px] font-bold tracking-[0.06em] text-[#686a65] uppercase shadow-[0_1px_2px_rgba(23,24,22,0.03)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#2d4239]" />
+            <span>BACK TO RAW · MOVE TIME OUTSIDE</span>
           </div>
 
-          <h1 className="text-[42px] font-extrabold leading-[1.14] tracking-[-0.035em] text-[#131517] sm:text-[56px]">
-            함께 달리는 세션
-            <span
-              className="mt-0.5 block bg-clip-text text-transparent"
-              style={{
-                backgroundImage:
-                  "linear-gradient(92deg, #4f46e5 0%, #c026d3 48%, #f59e0b 100%)",
-              }}
-            >
-              여기서 시작
+          <h1 className="text-[40px] font-extrabold leading-[1.16] tracking-[-0.035em] text-[#171816] sm:text-[56px]">
+            <span className="block">함께 달리는 세션</span>
+            <span className="relative mt-1 inline-block">
+              <span className="relative z-10 text-[#2d4239]">나가자 밖으로</span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 260 14"
+                fill="none"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute -bottom-1 left-0 h-[10px] w-full sm:-bottom-1.5 sm:h-[12px]"
+              >
+                <path
+                  d="M3 10.5C68 3.5 186 2.5 257 9.5"
+                  stroke="#c85a32"
+                  strokeOpacity="0.52"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                />
+              </svg>
             </span>
           </h1>
 
-          <p className="mx-auto mt-4 max-w-[440px] text-[15px] leading-[1.65] font-medium text-[#6b707a] sm:text-[16px]">
-            한강 새벽 러닝부터 트레일러닝, 하이킹, 트래킹까지 원하는 세션을 만들고 함께 달려보세요.
+          <p className="mx-auto mt-4 max-w-[480px] break-keep text-[15px] leading-[1.65] font-medium text-[#686a65] sm:text-[16px]">
+            걷고, 달리고, 오르고! 러닝 세션부터 대회, 하이킹·트래킹, 나만의 아웃도어 지도까지.
           </p>
 
           <div className="mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
             <button
               type="button"
               onClick={() => onOpenCreateSession()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#131517] px-6 py-3 text-[14.5px] font-bold text-white shadow-[0_8px_24px_rgba(19,21,23,0.18)] transition hover:bg-black active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#2d4239] px-6 py-3 text-[14px] font-bold text-white shadow-[0_8px_22px_rgba(45,66,57,0.22)] transition hover:bg-[#1e3028] active:scale-95"
             >
               <Plus className="h-4 w-4" />
               <span>첫 세션 만들기</span>
@@ -242,7 +207,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             <button
               type="button"
               onClick={onNavigateSessions}
-              className="inline-flex items-center gap-1 rounded-full px-4 py-2.5 text-[14px] font-semibold text-[#5f6570] transition hover:bg-black/[0.04] hover:text-[#131517]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#171816]/[0.1] bg-[#fdfcfa] px-5 py-3 text-[14px] font-semibold text-[#686a65] transition hover:border-[#2d4239]/30 hover:text-[#171816]"
             >
               <span>세션 탐색</span>
               <ArrowRight className="h-4 w-4" />
@@ -252,25 +217,25 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
       </section>
 
       {/* =====================================================================
-          2. STREAMLINED DASHBOARD BODY (Only 2 Clean Sections: 추천 세션 + 카테고리)
+          2. STREAMLINED DASHBOARD BODY (추천 세션 + 카테고리별 탐색)
       ===================================================================== */}
-      <div className="mx-auto max-w-[920px] space-y-14 px-5 py-12 sm:py-16">
+      <div className="mx-auto max-w-[920px] space-y-12 px-5 py-11 sm:py-14">
         {/* SECTION 1: 추천 세션 */}
         <section>
-          <div className="mb-6 flex items-end justify-between gap-3">
+          <div className="mb-5 flex items-end justify-between gap-3">
             <div>
-              <h2 className="text-[22px] font-bold tracking-[-0.025em] text-[#131517] sm:text-[24px]">
+              <h2 className="text-[21px] font-bold tracking-[-0.025em] text-[#171816] sm:text-[23px]">
                 추천 세션
               </h2>
-              <p className="mt-0.5 text-[13.5px] text-[#7d828c]">
-                지금 바로 참여하거나 직접 열 수 있는 러닝 · 트레일 · 하이킹 세션
+              <p className="mt-0.5 text-[13.5px] text-[#686a65]">
+                지금 바로 참여하거나 직접 열 수 있는 야외 세션
               </p>
             </div>
 
             <button
               type="button"
               onClick={onNavigateSessions}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#eceef1] px-3.5 py-1.5 text-xs font-bold text-[#3c4149] transition hover:bg-[#e2e5ea] hover:text-[#131517]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#eceae3] px-3.5 py-1.5 text-xs font-bold text-[#171816] transition hover:bg-[#e1ded4]"
             >
               <span>전체 보기</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -278,7 +243,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
           </div>
 
           {activeSessions.length > 0 ? (
-            <div className="grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {activeSessions.slice(0, 6).map((ev) => {
                 const meta = ACTIVITY_META[ev.activity_type];
                 const confirmed = ev.rsvps.filter((r) => r.status === "confirmed").length;
@@ -288,7 +253,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                     key={ev.id}
                     type="button"
                     onClick={() => onSelectSession(ev)}
-                    className="group flex items-start gap-3.5 rounded-[14px] p-2 -mx-2 text-left transition hover:bg-white hover:shadow-[0_4px_18px_rgba(19,21,23,0.05)]"
+                    className="group flex items-center gap-3.5 rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#2d4239]/35 hover:shadow-[0_8px_24px_rgba(23,24,22,0.06)]"
                   >
                     <EventPoster
                       activityType={ev.activity_type}
@@ -299,24 +264,24 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                       region={ev.region}
                       size="sm"
                     />
-                    <div className="min-w-0 flex-1 py-0.5">
-                      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#7d828c] tabular-nums">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#686a65] tabular-nums">
                         <span
-                          className={`rounded px-1.5 py-0.2 text-[10.5px] font-bold ${meta.badgeBg} ${meta.badgeText}`}
+                          className={`rounded px-1.5 py-0.5 text-[10.5px] font-bold ${meta.badgeBg} ${meta.badgeText}`}
                         >
                           {meta.shortLabel}
                         </span>
                         <span>{formatCompactSessionDate(ev.start_at)}</span>
                       </div>
-                      <div className="mt-0.5 truncate text-[15px] font-bold tracking-[-0.015em] text-[#131517] group-hover:text-black">
+                      <div className="mt-1 truncate text-[15px] font-bold tracking-[-0.015em] text-[#171816] group-hover:text-[#2d4239]">
                         {ev.title}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-[#7d828c]">
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-[#686a65]">
                         <span className="truncate">
                           {ev.region} · {ev.venue}
                         </span>
                         <span>·</span>
-                        <span className="shrink-0 font-semibold text-[#0d7a48] tabular-nums">
+                        <span className="shrink-0 font-semibold text-[#2d4239] tabular-nums">
                           {confirmed}/{ev.capacity}명
                           {spotsLeft > 0 ? ` (${spotsLeft}자리)` : " (마감)"}
                         </span>
@@ -335,7 +300,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                     key={tpl.title}
                     type="button"
                     onClick={() => onOpenCreateSession(tpl)}
-                    className="group flex items-center gap-3.5 rounded-[16px] border border-black/[0.06] bg-white p-3.5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_8px_22px_rgba(19,21,23,0.06)]"
+                    className="group flex items-center gap-3.5 rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#2d4239]/35 hover:shadow-[0_8px_22px_rgba(23,24,22,0.06)]"
                   >
                     <EventPoster
                       activityType={tpl.activity_type}
@@ -348,16 +313,16 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 text-[11px] font-bold">
                         <span
-                          className={`rounded px-1.5 py-0.2 ${meta.badgeBg} ${meta.badgeText}`}
+                          className={`rounded px-1.5 py-0.5 ${meta.badgeBg} ${meta.badgeText}`}
                         >
                           {meta.label}
                         </span>
-                        <span className="font-medium text-[#9aa0a8]">클릭해 바로 열기</span>
+                        <span className="font-medium text-[#686a65]">클릭해 바로 열기</span>
                       </div>
-                      <div className="mt-1 truncate text-[14.5px] font-bold text-[#131517]">
+                      <div className="mt-1 truncate text-[14.5px] font-bold text-[#171816] group-hover:text-[#2d4239]">
                         {tpl.title}
                       </div>
-                      <div className="mt-0.5 truncate text-[12px] text-[#7d828c]">
+                      <div className="mt-0.5 truncate text-[12px] text-[#686a65]">
                         {tpl.region} {tpl.city} · {tpl.venue}
                       </div>
                     </div>
@@ -368,98 +333,129 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
           )}
         </section>
 
-        {/* SECTION 2: 카테고리별 탐색 (Clean Luma Category Hub) */}
+        {/* SECTION 2: 카테고리별 탐색 (Raw Stone & Contour Editorial Hub) */}
         <section>
           <div className="mb-5">
-            <h2 className="text-[22px] font-bold tracking-[-0.025em] text-[#131517] sm:text-[24px]">
+            <h2 className="text-[21px] font-bold tracking-[-0.025em] text-[#171816] sm:text-[23px]">
               카테고리별 탐색
             </h2>
-            <p className="mt-0.5 text-[13.5px] text-[#7d828c]">
-              원하는 카테고리를 선택해 세션과 전국 대회를 탐색해 보세요.
+            <p className="mt-0.5 text-[13.5px] text-[#686a65]">
+              오늘의 시간을 보낼 아웃도어 카테고리를 선택해 보세요.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            {/* 1. 세션 */}
+            {/* 1. 나의 아웃도어 지도 (Full-width featured bar above 2x2 outdoor categories) */}
             <button
               type="button"
-              onClick={onNavigateSessions}
-              className="group flex items-center justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_10px_28px_rgba(19,21,23,0.07)]"
+              onClick={onNavigateMyOutdoorMap}
+              className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#2d4239]/40 hover:shadow-[0_10px_28px_rgba(23,24,22,0.06)] sm:col-span-2"
             >
               <div className="flex items-center gap-4 min-w-0">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-indigo-50 text-indigo-600">
-                  <Users className="h-5.5 w-5.5" />
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[13px] bg-[#2d4239] text-white shadow-xs">
+                  <MapIcon className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[16px] font-bold text-[#131517]">세션</div>
-                  <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
-                    {activeSessions.length > 0
-                      ? `${activeSessions.length}개 세션 모집 중 · 러닝 · 트레일 · 하이킹`
-                      : "러닝 · 트레일러닝 · 하이킹 · 트래킹 모임"}
+                  <div className="text-[16px] font-bold text-[#171816] group-hover:text-[#2d4239]">
+                    나의 아웃도어 지도
+                  </div>
+                  <div className="mt-0.5 text-[13px] text-[#686a65] tabular-nums">
+                    {myMapStats && myMapStats.total > 0
+                      ? `내 기록 ${myMapStats.total}개 · 완주 대회 ${myMapStats.races}회 · 명산 ${myMapStats.mountains}곳`
+                      : "날짜별 러닝·등산·과거 대회 기록 & 나만의 족적 지도"}
                   </div>
                 </div>
               </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#686a65] transition group-hover:translate-x-0.5 group-hover:text-[#2d4239]" />
             </button>
 
             {/* 2. 로드러닝 대회 */}
             <button
               type="button"
               onClick={onNavigateRoadRaces}
-              className="group flex items-center justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_10px_28px_rgba(19,21,23,0.07)]"
+              className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#2d4239]/35 hover:shadow-[0_10px_28px_rgba(23,24,22,0.06)]"
             >
               <div className="flex items-center gap-4 min-w-0">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-blue-50 text-blue-600">
-                  <Footprints className="h-5.5 w-5.5" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#eceae3] text-[12px] font-extrabold text-[#171816] tabular-nums transition group-hover:bg-[#2d4239] group-hover:text-white">
+                  01
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[16px] font-bold text-[#131517]">로드러닝 대회</div>
-                  <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
+                  <div className="text-[15.5px] font-bold text-[#171816] group-hover:text-[#2d4239]">
+                    로드러닝 대회
+                  </div>
+                  <div className="mt-0.5 text-[12.5px] text-[#686a65] tabular-nums">
                     총 {raceStats.roadTotal}개 대회 · 지금 신청 가능 {raceStats.roadOpenCount}개
                   </div>
                 </div>
               </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#686a65] transition group-hover:translate-x-0.5 group-hover:text-[#2d4239]" />
             </button>
 
             {/* 3. 트레일러닝 대회 */}
             <button
               type="button"
               onClick={onNavigateTrailRaces}
-              className="group flex items-center justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_10px_28px_rgba(19,21,23,0.07)]"
+              className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#2d4239]/35 hover:shadow-[0_10px_28px_rgba(23,24,22,0.06)]"
             >
               <div className="flex items-center gap-4 min-w-0">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-emerald-50 text-emerald-700">
-                  <Mountain className="h-5.5 w-5.5" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#eceae3] text-[12px] font-extrabold text-[#171816] tabular-nums transition group-hover:bg-[#2d4239] group-hover:text-white">
+                  02
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[16px] font-bold text-[#131517]">트레일러닝 대회</div>
-                  <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
+                  <div className="text-[15.5px] font-bold text-[#171816] group-hover:text-[#2d4239]">
+                    트레일러닝 대회
+                  </div>
+                  <div className="mt-0.5 text-[12.5px] text-[#686a65] tabular-nums">
                     총 {raceStats.trailTotal}개 대회 · 지금 신청 가능 {raceStats.trailOpenCount}개
                   </div>
                 </div>
               </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#686a65] transition group-hover:translate-x-0.5 group-hover:text-[#2d4239]" />
             </button>
 
-            {/* 4. 하이킹 · 트래킹 */}
+            {/* 4. 하이킹 (100대 명산 · 종주) */}
             <button
               type="button"
               onClick={onNavigateHiking}
-              className="group flex items-center justify-between gap-4 rounded-[18px] border border-black/[0.07] bg-white p-5 text-left shadow-[0_1px_3px_rgba(19,21,23,0.03)] transition hover:-translate-y-0.5 hover:border-black/[0.16] hover:shadow-[0_10px_28px_rgba(19,21,23,0.07)]"
+              className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#2d4239]/35 hover:shadow-[0_10px_28px_rgba(23,24,22,0.06)]"
             >
               <div className="flex items-center gap-4 min-w-0">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-amber-50 text-amber-700">
-                  <Compass className="h-5.5 w-5.5" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#eceae3] text-[12px] font-extrabold text-[#171816] tabular-nums transition group-hover:bg-[#2d4239] group-hover:text-white">
+                  03
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[16px] font-bold text-[#131517]">하이킹 · 트래킹</div>
-                  <div className="mt-0.5 text-[13px] text-[#7d828c] tabular-nums">
-                    산림청 100대 명산 전체 · 총 {HIKING_TRAILS.length}개 코스 &amp; 앱 내 GPX 지도
+                  <div className="text-[15.5px] font-bold text-[#171816] group-hover:text-[#2d4239]">
+                    하이킹
+                  </div>
+                  <div className="mt-0.5 text-[12.5px] text-[#686a65] tabular-nums">
+                    100대 명산 {KFS_100_COUNT} · 국내 종주 {TRAVERSE_COUNT} (총{" "}
+                    {KFS_100_COUNT + TRAVERSE_COUNT}개 GPX)
                   </div>
                 </div>
               </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-[#9aa0a8] transition group-hover:translate-x-0.5 group-hover:text-[#131517]" />
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#686a65] transition group-hover:translate-x-0.5 group-hover:text-[#2d4239]" />
+            </button>
+
+            {/* 5. 트래킹 (둘레길 · 국가숲길 · 해안 · 섬길) */}
+            <button
+              type="button"
+              onClick={onNavigateTrekking}
+              className="group flex items-center justify-between gap-4 rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#2d4239]/35 hover:shadow-[0_10px_28px_rgba(23,24,22,0.06)]"
+            >
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#eceae3] text-[12px] font-extrabold text-[#171816] tabular-nums transition group-hover:bg-[#2d4239] group-hover:text-white">
+                  04
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[15.5px] font-bold text-[#171816] group-hover:text-[#2d4239]">
+                    트래킹
+                  </div>
+                  <div className="mt-0.5 text-[12.5px] text-[#686a65] tabular-nums">
+                    국가숲길 · 둘레길 · 해안 · 섬길 총 {TREKKING_COUNT}개 GPX
+                  </div>
+                </div>
+              </div>
+              <ArrowRight className="h-4 w-4 shrink-0 text-[#686a65] transition group-hover:translate-x-0.5 group-hover:text-[#2d4239]" />
             </button>
           </div>
         </section>

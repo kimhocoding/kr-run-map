@@ -4,21 +4,28 @@ import {
   Clock,
   Compass,
   Heart,
+  Landmark,
   Map as MapIcon,
   MapPin,
   Mountain,
   Plus,
   RotateCcw,
+  Route,
   Search,
   Sparkles,
   Trees,
   TrendingUp,
+  Waves,
   X,
 } from "lucide-react";
 import type { CommunityEvent } from "../../types/community";
+import type { LogPresetInput, OutdoorLog } from "../../types/social";
 import {
   DIFFICULTY_META,
   HIKING_TRAILS,
+  KFS_100_COUNT,
+  TRAVERSE_COUNT,
+  TREKKING_COUNT,
   buildHikingCourseData,
   type HikingDifficulty,
   type HikingTrail,
@@ -29,14 +36,28 @@ import { EventPoster } from "../community/EventPoster";
 import { HikingMap } from "./HikingMap";
 import { HikingDetail } from "./HikingDetail";
 
+export type HikingHubMode = "hiking" | "trekking";
+
 interface HikingHubProps {
+  mode: HikingHubMode;
   clockLabel: string;
   hikingSessions: CommunityEvent[];
+  outdoorLogs?: OutdoorLog[];
   onOpenCreateSession: (template?: SessionTemplatePreset) => void;
   onSelectSession: (ev: CommunityEvent) => void;
+  onSelectLog?: (log: OutdoorLog) => void;
+  onOpenCreateLog?: (preset: LogPresetInput) => void;
 }
 
-type HikingTab = "all" | "mountain" | "trekking" | "beginner" | "bookmarks";
+type HikingTab =
+  | "all"
+  | "mountain"
+  | "traverse"
+  | "forest"
+  | "coastal"
+  | "heritage"
+  | "beginner"
+  | "bookmarks";
 type DurationBucket = "all" | "short" | "medium" | "long";
 type HikingSort =
   | "featured"
@@ -45,6 +66,25 @@ type HikingSort =
   | "distance_asc"
   | "elevation_asc"
   | "elevation_desc";
+
+function getTrekkingTheme(trail: HikingTrail): "forest" | "coastal" | "heritage" {
+  const hay = `${trail.id} ${trail.name} ${trail.badges.join(" ")}`;
+  if (
+    /서울둘레길|한양도성|남한산성|화성성곽|강화 나들길|안산 자락길|북한산 둘레길|경주 남산|문경새재|안동 하회|평화누리길|물소리길|봄내길|이응다리|무돌길|앞산 자락길/.test(
+      hay
+    )
+  ) {
+    return "heritage";
+  }
+  if (
+    /올레|해파랑|남파랑|서해랑|바다|해안|블루로드|호미반도|갈맷길|영도|비렁길|슬로길|사량도|우도|추자도|울릉도|무의도|고군산|대왕암|바래길|마실길|노을길|와온|섬길|섬 일주|해상|태안/.test(
+      hay
+    )
+  ) {
+    return "coastal";
+  }
+  return "forest";
+}
 
 const BOOKMARK_KEY = "kr-run-map:hiking-bookmarks:v1";
 
@@ -63,6 +103,8 @@ const PROVINCE_OPTIONS = [
 const METRO_OPTIONS = [
   { value: "서울", label: "서울" },
   { value: "인천", label: "인천" },
+  { value: "대전", label: "대전" },
+  { value: "세종", label: "세종" },
   { value: "대구", label: "대구" },
   { value: "부산", label: "부산" },
   { value: "울산", label: "울산" },
@@ -81,11 +123,16 @@ function loadBookmarks(): Set<string> {
 }
 
 export const HikingHub: React.FC<HikingHubProps> = ({
+  mode,
   clockLabel,
   hikingSessions,
+  outdoorLogs = [],
   onOpenCreateSession,
   onSelectSession,
+  onSelectLog,
+  onOpenCreateLog,
 }) => {
+  const isTrekkingMode = mode === "trekking";
   const [activeTab, setActiveTab] = useState<HikingTab>("all");
   const [regionFilter, setRegionFilter] = useState("all");
   const [difficultyFilter, setDifficultyFilter] = useState<"all" | HikingDifficulty>("all");
@@ -145,9 +192,17 @@ export const HikingHub: React.FC<HikingHubProps> = ({
     window.history.replaceState({}, "", url.toString());
   };
 
+  const sectionTrails = useMemo(
+    () =>
+      HIKING_TRAILS.filter((t) =>
+        isTrekkingMode ? t.type === "trekking" : t.type === "mountain" || t.type === "traverse"
+      ),
+    [isTrekkingMode]
+  );
+
   const baseFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return HIKING_TRAILS.filter((t) => {
+    return sectionTrails.filter((t) => {
       if (regionFilter !== "all") {
         if (regionFilter in REGION_GROUPS) {
           if (!REGION_GROUPS[regionFilter].regions.includes(t.region)) return false;
@@ -169,13 +224,16 @@ export const HikingHub: React.FC<HikingHubProps> = ({
       }
       return true;
     });
-  }, [regionFilter, difficultyFilter, durationFilter, query]);
+  }, [sectionTrails, regionFilter, difficultyFilter, durationFilter, query]);
 
   const tabCounts = useMemo(
     () => ({
       all: baseFiltered.length,
       mountain: baseFiltered.filter((t) => t.type === "mountain").length,
-      trekking: baseFiltered.filter((t) => t.type === "trekking").length,
+      traverse: baseFiltered.filter((t) => t.type === "traverse").length,
+      forest: baseFiltered.filter((t) => t.type === "trekking" && getTrekkingTheme(t) === "forest").length,
+      coastal: baseFiltered.filter((t) => t.type === "trekking" && getTrekkingTheme(t) === "coastal").length,
+      heritage: baseFiltered.filter((t) => t.type === "trekking" && getTrekkingTheme(t) === "heritage").length,
       beginner: baseFiltered.filter((t) => t.difficulty === "beginner").length,
       bookmarks: baseFiltered.filter((t) => bookmarks.has(t.id)).length,
     }),
@@ -185,14 +243,21 @@ export const HikingHub: React.FC<HikingHubProps> = ({
   const filteredTrails = useMemo(() => {
     const list = baseFiltered.filter((t) => {
       if (activeTab === "mountain") return t.type === "mountain";
-      if (activeTab === "trekking") return t.type === "trekking";
+      if (activeTab === "traverse") return t.type === "traverse";
+      if (activeTab === "forest") return getTrekkingTheme(t) === "forest";
+      if (activeTab === "coastal") return getTrekkingTheme(t) === "coastal";
+      if (activeTab === "heritage") return getTrekkingTheme(t) === "heritage";
       if (activeTab === "beginner") return t.difficulty === "beginner";
       if (activeTab === "bookmarks") return bookmarks.has(t.id);
       return true;
     });
     const sorted = [...list];
     if (sortBy === "kfs_alpha") {
-      sorted.sort((a, b) => (a.kfs_number ?? 999) - (b.kfs_number ?? 999));
+      if (isTrekkingMode) {
+        sorted.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+      } else {
+        sorted.sort((a, b) => (a.kfs_number ?? 999) - (b.kfs_number ?? 999));
+      }
     } else if (sortBy === "max_ele_desc") {
       sorted.sort((a, b) => b.max_elevation_m - a.max_elevation_m);
     } else if (sortBy === "distance_asc") {
@@ -203,7 +268,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
       sorted.sort((a, b) => b.elevation_gain_m - a.elevation_gain_m);
     }
     return sorted;
-  }, [baseFiltered, activeTab, bookmarks, sortBy]);
+  }, [baseFiltered, activeTab, bookmarks, sortBy, isTrekkingMode]);
 
   const selectedTrail = useMemo(
     () => HIKING_TRAILS.find((t) => t.id === selectedTrailId) ?? null,
@@ -242,7 +307,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
       {/* =====================================================================
           1. ATMOSPHERIC MOUNTAIN HERO (Matches Road / Trail / Sessions Aesthetic)
       ===================================================================== */}
-      <section className="luma-hero-bg relative overflow-hidden">
+      <section className="luma-hero-bg btr-contour-bg-dark relative overflow-hidden">
         <svg
           aria-hidden="true"
           viewBox="0 0 1440 460"
@@ -251,16 +316,16 @@ export const HikingHub: React.FC<HikingHubProps> = ({
         >
           <defs>
             <linearGradient id="hikeFar" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#6c87a6" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#4f6c8c" stopOpacity="0.88" />
+              <stop offset="0%" stopColor="#465c51" stopOpacity="0.6" />
+              <stop offset="100%" stopColor="#2e4038" stopOpacity="0.88" />
             </linearGradient>
             <linearGradient id="hikeMid" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#3f6257" stopOpacity="0.84" />
-              <stop offset="100%" stopColor="#1e3d35" stopOpacity="0.95" />
+              <stop offset="0%" stopColor="#32463d" stopOpacity="0.84" />
+              <stop offset="100%" stopColor="#1e2d26" stopOpacity="0.95" />
             </linearGradient>
             <linearGradient id="hikeNear" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#204538" stopOpacity="0.94" />
-              <stop offset="100%" stopColor="#112822" stopOpacity="0.98" />
+              <stop offset="0%" stopColor="#22322b" stopOpacity="0.94" />
+              <stop offset="100%" stopColor="#141e1a" stopOpacity="0.98" />
             </linearGradient>
           </defs>
           <g fill="none" stroke="#ffffff" strokeOpacity="0.14" strokeWidth="1.2">
@@ -296,13 +361,15 @@ export const HikingHub: React.FC<HikingHubProps> = ({
         <div className="relative z-10 mx-auto max-w-[1040px] px-5 pt-10 pb-14 sm:pt-12 sm:pb-16">
           <div className="max-w-[560px]">
             <div className="mb-3.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs ring-1 ring-white/25">
-              <Compass className="h-5 w-5" />
+              {isTrekkingMode ? <Trees className="h-5 w-5" /> : <Compass className="h-5 w-5" />}
             </div>
             <p className="text-[18px] font-medium tracking-[-0.02em] text-white/78">
-              전국 100대 명산 · 둘레길 · 트래킹
+              {isTrekkingMode
+                ? "전국 둘레길 · 국가숲길 · 해안길 · 섬 트래킹"
+                : "전국 100대 명산 · 국내 대표 종주"}
             </p>
             <h1 className="mt-0.5 text-[36px] font-bold leading-[1.12] tracking-[-0.03em] text-white sm:text-[44px]">
-              대한민국 하이킹 허브
+              {isTrekkingMode ? "대한민국 트래킹 허브" : "대한민국 하이킹 허브"}
             </h1>
 
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-white/85 tabular-nums">
@@ -310,8 +377,9 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               <span>{clockLabel}</span>
               <span className="text-white/40">·</span>
               <span>
-                산림청 100대 명산 {HIKING_TRAILS.filter((t) => t.type === "mountain").length}곳 완전체 · 둘레길{" "}
-                {HIKING_TRAILS.filter((t) => t.type === "trekking").length}곳 · 전 코스 앱 내 GPX 지도 &amp; 권장 코스 가이드
+                {isTrekkingMode
+                  ? `국가숲길 · 코리아둘레길 · 제주 올레 등 총 ${TREKKING_COUNT}곳 · 전 코스 앱 내 GPX 지도`
+                  : `산림청 100대 명산 ${KFS_100_COUNT}곳 · 국내 대표 종주 ${TRAVERSE_COUNT}곳 · 전 코스 앱 내 GPX 지도`}
               </span>
             </div>
 
@@ -322,7 +390,11 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="산 이름, 지역(북한산·설악산·제주) 검색"
+                  placeholder={
+                    isTrekkingMode
+                      ? "둘레길·해안·숲길 검색 (올레·해파랑·자작나무)"
+                      : "산·종주 검색 (북한산·지리산 화대·공룡능선)"
+                  }
                   className="w-full rounded-[10px] bg-white/22 py-2.5 pr-3.5 pl-9 text-[13.5px] font-medium text-white placeholder:text-white/70 backdrop-blur-xs ring-1 ring-white/15 transition focus:bg-white/28 focus:ring-white/40 focus:outline-none"
                 />
               </div>
@@ -349,7 +421,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
               <div className="flex items-baseline gap-2">
                 <h2 className="text-[21px] font-bold tracking-[-0.02em] text-[#131517]">
-                  하이킹 · 트래킹 코스
+                  {isTrekkingMode ? "트래킹 · 둘레길 코스" : "하이킹 · 종주 코스"}
                 </h2>
                 <span className="text-xs font-semibold tabular-nums text-[#8a9099]">
                   {filteredTrails.length}개
@@ -365,7 +437,9 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                     className="h-8 appearance-none rounded-[9px] bg-[#eceef1] pr-6.5 pl-2.5 text-xs font-semibold text-[#3c4149] transition hover:bg-[#e2e5ea] focus:outline-none cursor-pointer"
                   >
                     <option value="featured">추천순</option>
-                    <option value="kfs_alpha">가나다순 (100대 명산)</option>
+                    <option value="kfs_alpha">
+                      {isTrekkingMode ? "가나다순" : "가나다순 (100대 명산)"}
+                    </option>
                     <option value="max_ele_desc">고도 높은순</option>
                     <option value="distance_asc">거리 짧은순</option>
                     <option value="elevation_asc">상승고도 낮은순</option>
@@ -386,15 +460,22 @@ export const HikingHub: React.FC<HikingHubProps> = ({
             </div>
 
             {/* Primary Category Tabs */}
-            <div className="mb-3 flex items-center gap-1 overflow-x-auto border-b border-black/[0.07] no-scrollbar">
-              {(
-                [
-                  { id: "all" as const, label: "전체", count: tabCounts.all, Icon: null },
-                  { id: "mountain" as const, label: "100대 명산", count: tabCounts.mountain, Icon: Mountain },
-                  { id: "trekking" as const, label: "둘레길 · 트래킹", count: tabCounts.trekking, Icon: Trees },
-                  { id: "beginner" as const, label: "초보 추천", count: tabCounts.beginner, Icon: Sparkles },
-                  { id: "bookmarks" as const, label: "찜한 코스", count: tabCounts.bookmarks, Icon: Heart },
-                ] as const
+            <div className="mb-3 flex items-center gap-1 overflow-x-auto border-b border-[#171816]/[0.09] no-scrollbar">
+              {(isTrekkingMode
+                ? [
+                    { id: "all" as const, label: "전체", count: tabCounts.all, Icon: null },
+                    { id: "forest" as const, label: "숲길 · 국가숲길", count: tabCounts.forest, Icon: Trees },
+                    { id: "coastal" as const, label: "해안 · 섬길", count: tabCounts.coastal, Icon: Waves },
+                    { id: "heritage" as const, label: "도심 · 역사둘레길", count: tabCounts.heritage, Icon: Landmark },
+                    { id: "bookmarks" as const, label: "찜한 코스", count: tabCounts.bookmarks, Icon: Heart },
+                  ]
+                : [
+                    { id: "all" as const, label: "전체", count: tabCounts.all, Icon: null },
+                    { id: "mountain" as const, label: "100대 명산", count: tabCounts.mountain, Icon: Mountain },
+                    { id: "traverse" as const, label: "종주 코스", count: tabCounts.traverse, Icon: Route },
+                    { id: "beginner" as const, label: "초보 추천", count: tabCounts.beginner, Icon: Sparkles },
+                    { id: "bookmarks" as const, label: "찜한 코스", count: tabCounts.bookmarks, Icon: Heart },
+                  ]
               ).map((tab) => {
                 const active = activeTab === tab.id;
                 const Icon = tab.Icon;
@@ -404,20 +485,20 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     className={`relative inline-flex shrink-0 items-center gap-1.5 px-3 py-2.5 text-[13px] font-bold transition ${
-                      active ? "text-[#131517]" : "text-[#7d828c] hover:text-[#131517]"
+                      active ? "text-[#171816]" : "text-[#686a65] hover:text-[#171816]"
                     }`}
                   >
                     {Icon && <Icon className="h-3.5 w-3.5" />}
                     <span>{tab.label}</span>
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
-                        active ? "bg-[#131517] text-white" : "bg-[#eceef1] text-[#6b707a]"
+                        active ? "bg-[#2d4239] text-white" : "bg-[#eceae3] text-[#686a65]"
                       }`}
                     >
                       {tab.count}
                     </span>
                     {active && (
-                      <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[#131517]" />
+                      <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[#2d4239]" />
                     )}
                   </button>
                 );
@@ -579,24 +660,32 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                       }}
                       onMouseEnter={() => setHoveredTrailId(trail.id)}
                       onMouseLeave={() => setHoveredTrailId(null)}
-                      className={`group relative flex items-start justify-between gap-4 rounded-[14px] bg-white p-4 text-left transition cursor-pointer ${
+                      className={`group relative flex items-start justify-between gap-4 rounded-[16px] bg-[#fdfcfa] p-4 text-left transition cursor-pointer ${
                         selected
-                          ? "border border-[#131517] shadow-[0_4px_18px_rgba(19,21,23,0.08)]"
-                          : "border border-black/[0.07] shadow-[0_1px_2px_rgba(19,21,23,0.03)] hover:border-black/[0.18] hover:shadow-[0_4px_14px_rgba(19,21,23,0.06)]"
+                          ? "border border-[#2d4239] shadow-[0_6px_20px_rgba(45,66,57,0.1)]"
+                          : "border border-[#171816]/[0.09] shadow-[0_1px_2px_rgba(23,24,22,0.03)] hover:border-[#2d4239]/35 hover:shadow-[0_6px_16px_rgba(23,24,22,0.06)]"
                       }`}
                     >
                       <div className="min-w-0 flex-1 space-y-1.5">
                         {/* Top Provenance Badges */}
                         <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
-                          {trail.kfs_number && (
-                            <span className="rounded-[5px] bg-[#131517] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                          {trail.kfs_number ? (
+                            <span className="rounded-[5px] bg-[#2d4239] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
                               100대 명산 #{String(trail.kfs_number).padStart(2, "0")}
+                            </span>
+                          ) : trail.type === "traverse" ? (
+                            <span className="rounded-[5px] bg-[#364b52] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              종주 코스
+                            </span>
+                          ) : (
+                            <span className="rounded-[5px] bg-[#2d4239] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                              트래킹·둘레길
                             </span>
                           )}
                           <span className={`rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-bold ${diff.bg} ${diff.text}`}>
                             {trail.difficulty_label}
                           </span>
-                          <span className="rounded-[5px] bg-[#f2f4f7] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#3c4149]">
+                          <span className="rounded-[5px] bg-[#eceae3] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#171816]">
                             {trail.route_type}
                           </span>
                           {trail.badges
@@ -605,19 +694,19 @@ export const HikingHub: React.FC<HikingHubProps> = ({
                             .map((b) => (
                               <span
                                 key={b}
-                                className="rounded-[5px] bg-[#eef2f7] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#1f3b5c]"
+                                className="rounded-[5px] bg-[#e6ece9] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#21382e]"
                               >
                                 {b}
                               </span>
                             ))}
-                          <span className="text-[#8a9099] tabular-nums">{trail.duration_label}</span>
+                          <span className="text-[#686a65] tabular-nums">{trail.duration_label}</span>
                         </div>
 
                         {/* Title & Recommended Route Summary */}
-                        <h3 className="text-[16px] font-bold leading-snug tracking-[-0.015em] text-[#131517] sm:text-[17px]">
+                        <h3 className="text-[16px] font-bold leading-snug tracking-[-0.015em] text-[#171816] sm:text-[17px]">
                           {trail.name}
                         </h3>
-                        <p className="truncate text-[12px] font-semibold text-[#0d7a48]">
+                        <p className="truncate text-[12px] font-semibold text-[#2d4239]">
                           권장 코스 · {trail.route_name}
                         </p>
 
@@ -686,38 +775,53 @@ export const HikingHub: React.FC<HikingHubProps> = ({
           <aside className="w-full shrink-0 space-y-5 lg:sticky lg:top-20 lg:w-[320px]">
             <div>
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#204538] text-white shadow-xs">
-                <Compass className="h-5 w-5" />
+                {isTrekkingMode ? <Trees className="h-5 w-5" /> : <Compass className="h-5 w-5" />}
               </div>
               <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#131517]">
-                대한민국 하이킹 가이드
+                {isTrekkingMode ? "대한민국 트래킹 가이드" : "대한민국 하이킹 가이드"}
               </h3>
               <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#6b707a]">
-                <strong>산림청 100대 명산 전체</strong>의 앱 내 GPX 지도, 경사도 고도표, 구간별
-                권장 코스 가이드와 실시간 기상을 한 화면에서 바로 확인하세요.
+                {isTrekkingMode ? (
+                  <>
+                    <strong>국가숲길 · 코리아둘레길 · 제주 올레 · 섬길</strong>의 앱 내 GPX 지도,
+                    구간별 안내와 실시간 기상을 한 화면에서 확인하세요.
+                  </>
+                ) : (
+                  <>
+                    <strong>산림청 100대 명산 · 국내 대표 종주</strong>의 앱 내 GPX 지도, 경사도
+                    고도표, 구간별 권장 코스 가이드와 실시간 기상을 한 화면에서 확인하세요.
+                  </>
+                )}
               </p>
 
               {/* Clickable 4-Metric Strip */}
-              <div className="mt-4 grid grid-cols-4 gap-1 rounded-[12px] border border-black/[0.06] bg-white p-1.5 text-center tabular-nums">
-                {(
-                  [
-                    { id: "all" as const, label: "전체", count: tabCounts.all, color: "text-[#131517]" },
-                    { id: "mountain" as const, label: "명산", count: tabCounts.mountain, color: "text-[#0d7a48]" },
-                    { id: "trekking" as const, label: "트래킹", count: tabCounts.trekking, color: "text-[#1d63dc]" },
-                    { id: "beginner" as const, label: "초보추천", count: tabCounts.beginner, color: "text-amber-700" },
-                  ] as const
+              <div className="mt-4 grid grid-cols-4 gap-1 rounded-[14px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-1.5 text-center tabular-nums">
+                {(isTrekkingMode
+                  ? [
+                      { id: "all" as const, label: "전체", count: tabCounts.all, color: "text-[#171816]" },
+                      { id: "forest" as const, label: "숲길", count: tabCounts.forest, color: "text-[#2d4239]" },
+                      { id: "coastal" as const, label: "해안·섬", count: tabCounts.coastal, color: "text-[#364b52]" },
+                      { id: "heritage" as const, label: "역사·도심", count: tabCounts.heritage, color: "text-[#7c5225]" },
+                    ]
+                  : [
+                      { id: "all" as const, label: "전체", count: tabCounts.all, color: "text-[#171816]" },
+                      { id: "mountain" as const, label: "명산", count: tabCounts.mountain, color: "text-[#2d4239]" },
+                      { id: "traverse" as const, label: "종주", count: tabCounts.traverse, color: "text-[#364b52]" },
+                      { id: "beginner" as const, label: "초보추천", count: tabCounts.beginner, color: "text-[#7c5225]" },
+                    ]
                 ).map((m) => (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => setActiveTab(m.id)}
-                    className={`rounded-[9px] px-1 py-1.5 transition ${
+                    className={`rounded-[10px] px-1 py-1.5 transition ${
                       activeTab === m.id
-                        ? "bg-[#f2f4f7] ring-1 ring-black/[0.12]"
-                        : "hover:bg-[#f7f8f9]"
+                        ? "bg-[#eceae3] ring-1 ring-[#2d4239]/25"
+                        : "hover:bg-[#f6f5f1]"
                     }`}
                   >
                     <div className={`text-[15px] font-bold ${m.color}`}>{m.count}</div>
-                    <div className="text-[10px] font-semibold text-[#7d828c]">{m.label}</div>
+                    <div className="text-[10px] font-semibold text-[#686a65]">{m.label}</div>
                   </button>
                 ))}
               </div>
@@ -725,15 +829,15 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenCreateSession()}
-                className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-[10px] bg-[#24272c] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#131517]"
+                className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#2d4239] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1e3028]"
               >
                 <Plus className="h-4 w-4" />
-                <span>하이킹 · 트래킹 세션 만들기</span>
+                <span>{isTrekkingMode ? "트래킹 세션 만들기" : "하이킹 세션 만들기"}</span>
               </button>
             </div>
 
             {/* Live Interactive Hiking Map */}
-            <div className="overflow-hidden rounded-[14px] bg-white shadow-[0_1px_4px_rgba(19,21,23,0.04)]">
+            <div className="overflow-hidden rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] shadow-[0_1px_4px_rgba(23,24,22,0.04)]">
               <HikingMap
                 mode="overview"
                 trails={filteredTrails}
@@ -751,7 +855,7 @@ export const HikingHub: React.FC<HikingHubProps> = ({
             {hikingSessions.length > 0 && (
               <div className="rounded-[14px] border border-black/[0.07] bg-white p-3.5 space-y-2">
                 <div className="text-xs font-bold text-[#131517]">
-                  지금 열려 있는 하이킹 세션 ({hikingSessions.length})
+                  지금 열려 있는 {isTrekkingMode ? "트래킹" : "하이킹"} 세션 ({hikingSessions.length})
                 </div>
                 {hikingSessions.slice(0, 3).map((ev) => (
                   <button
@@ -779,7 +883,8 @@ export const HikingHub: React.FC<HikingHubProps> = ({
             <div className="flex items-center gap-2">
               <Compass className="h-4 w-4 text-[#0d7a48]" />
               <span className="text-sm font-bold text-[#131517]">
-                전국 하이킹 · 트래킹 GPX 지도 ({filteredTrails.length}개 코스)
+                {isTrekkingMode ? "전국 트래킹 · 둘레길 GPX 지도" : "전국 하이킹 · 종주 GPX 지도"} (
+                {filteredTrails.length}개 코스)
               </span>
             </div>
             <button
@@ -823,6 +928,9 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               trail={selectedTrail}
               course={activeCourse}
               relatedSessions={relatedSessions}
+              relatedLogs={outdoorLogs.filter(
+                (l) => l.linked_trail_id === selectedTrail.id && l.visibility === "public"
+              )}
               isBookmarked={bookmarks.has(selectedTrail.id)}
               onToggleBookmark={() => toggleBookmark(selectedTrail.id)}
               onHoverCoursePoint={setHoverCoursePoint}
@@ -833,6 +941,14 @@ export const HikingHub: React.FC<HikingHubProps> = ({
               onSelectSession={(ev) => {
                 handleCloseDetail();
                 onSelectSession(ev);
+              }}
+              onSelectLog={(log) => {
+                handleCloseDetail();
+                onSelectLog?.(log);
+              }}
+              onCreateLogFromTrail={(preset) => {
+                handleCloseDetail();
+                onOpenCreateLog?.(preset);
               }}
               onClose={handleCloseDetail}
             />

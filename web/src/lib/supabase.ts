@@ -339,3 +339,34 @@ export async function sbRest<T>(
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
+
+/** Upload a compressed image Blob to Supabase Storage and return its public URL. */
+export async function sbStorageUpload(
+  bucket: string,
+  objectPath: string,
+  blob: Blob,
+  contentType = "image/webp"
+): Promise<string> {
+  if (!isSupabaseConfigured) throw new Error("Supabase not configured");
+  const session = await getValidSession();
+  if (!session?.access_token) throw new Error("로그인이 필요합니다.");
+
+  const cleanPath = objectPath.replace(/^\/+/, "");
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${cleanPath}`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": contentType,
+      "x-upsert": "true",
+    },
+    body: blob,
+  });
+
+  if (!res.ok) {
+    const msg = await res.text();
+    throw new Error(msg || `Storage upload error ${res.status}`);
+  }
+
+  return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${cleanPath}`;
+}

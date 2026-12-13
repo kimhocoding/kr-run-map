@@ -247,7 +247,7 @@ export function downloadRaceIcs(race: RaceEdition, mode: "event" | "registration
     `종목: ${race.distances.map((d) => d.label).join(", ")}`,
     `장소: ${race.location.region} ${race.location.city} ${race.location.venue}`,
     race.official_url ? `공식 페이지: ${race.official_url}` : "",
-    "출처: 런맵 코리아 (kr-run-map)",
+    "출처: Back to Raw (kr-run-map)",
   ]
     .filter(Boolean)
     .join("\\n");

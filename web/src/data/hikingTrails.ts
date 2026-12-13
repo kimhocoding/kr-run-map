@@ -1,7 +1,7 @@
 import type { CourseData } from "../types/race";
 import rawTrails from "./hikingTrailsData.json";
 
-export type HikingType = "mountain" | "trekking";
+export type HikingType = "mountain" | "traverse" | "trekking";
 export type HikingDifficulty = "beginner" | "intermediate" | "advanced";
 export type HikingRouteType = "원점회귀" | "왕복" | "종주";
 
@@ -84,6 +84,7 @@ export const DIFFICULTY_META: Record<
 export const HIKING_TRAILS: HikingTrail[] = rawTrails as HikingTrail[];
 
 export const KFS_100_COUNT = HIKING_TRAILS.filter((t) => typeof t.kfs_number === "number").length;
+export const TRAVERSE_COUNT = HIKING_TRAILS.filter((t) => t.type === "traverse").length;
 export const TREKKING_COUNT = HIKING_TRAILS.filter((t) => t.type === "trekking").length;
 
 export function formatEstMinutes(mins: number): string {
@@ -244,7 +245,7 @@ export function downloadHikingGpx(trail: HikingTrail, course: CourseData): void 
     .join("\n");
 
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="RunMap Korea 100대 명산 GPX" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Back to Raw GPX" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata>
     <name>${esc(trail.name)}</name>
     <desc>${esc(trail.route_name)}</desc>

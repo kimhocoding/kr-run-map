@@ -333,7 +333,7 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
               id: "open" as const,
               label: "지금 신청 가능",
               count: tabCounts.open,
-              dot: "bg-[#0d7a48]",
+              dot: "bg-[#2d4239]",
               icon: null,
             },
             {
@@ -360,7 +360,7 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
               type="button"
               onClick={() => setScheduleTab(tab.id)}
               className={`relative inline-flex shrink-0 items-center gap-1.5 px-3 py-2.5 text-[13px] font-bold transition ${
-                active ? "text-[#131517]" : "text-[#7d828c] hover:text-[#131517]"
+                active ? "text-[#171816]" : "text-[#686a65] hover:text-[#171816]"
               }`}
             >
               {tab.dot && <span className={`h-2 w-2 rounded-full ${tab.dot}`} />}
@@ -369,9 +369,9 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
                   className={`h-3.5 w-3.5 ${
                     tab.id === "confirmed"
                       ? active
-                        ? "text-[#1d63dc]"
-                        : "text-[#8a9099]"
-                      : "text-[#8a9099]"
+                        ? "text-[#2d4239]"
+                        : "text-[#686a65]"
+                      : "text-[#686a65]"
                   }`}
                 />
               )}
@@ -380,15 +380,15 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
                 className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
                   active
                     ? tab.id === "open"
-                      ? "bg-[#e4f5ec] text-[#0d7a48]"
-                      : "bg-[#131517] text-white"
-                    : "bg-[#eceef1] text-[#6b707a]"
+                      ? "bg-[#e6ece9] text-[#21382e]"
+                      : "bg-[#2d4239] text-white"
+                    : "bg-[#eceae3] text-[#686a65]"
                 }`}
               >
                 {tab.count}
               </span>
               {active && (
-                <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[#131517]" />
+                <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[#2d4239]" />
               )}
             </button>
           );
@@ -398,7 +398,7 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
       {/* Single-Row Clean Filter Controls */}
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         {/* Category */}
-        <div className="inline-flex items-center rounded-[10px] border border-black/[0.07] bg-white p-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+        <div className="inline-flex items-center rounded-[10px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-0.5 shadow-[0_1px_2px_rgba(23,24,22,0.02)]">
           {(
             [
               { id: "all", label: "전체 종목" },
@@ -414,8 +414,8 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
                 onClick={() => onFiltersChange({ ...filters, category: item.id })}
                 className={`rounded-[8px] px-2.5 py-1.5 text-xs font-semibold transition ${
                   active
-                    ? "bg-[#131517] text-white"
-                    : "text-[#5f6570] hover:text-[#131517]"
+                    ? "bg-[#2d4239] text-white"
+                    : "text-[#686a65] hover:text-[#171816]"
                 }`}
               >
                 {item.label}
@@ -782,9 +782,9 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
                 {/* Date Header: Solid Dark Dot for Official Confirmed Dates vs Hollow Ring Dot for Predicted-Only Dates */}
                 <div className="mb-2.5 flex items-center gap-2">
                   {group.allPredicted ? (
-                    <span className="absolute top-[6px] -left-[20px] h-[10px] w-[10px] rounded-full border-2 border-[#a8aeb8] bg-[#f7f8f9]" />
+                    <span className="absolute top-[6px] -left-[20px] h-[10px] w-[10px] rounded-full border-2 border-[#a8a7a0] bg-[#f6f5f1]" />
                   ) : (
-                    <span className="absolute top-[6px] -left-[20px] h-[10px] w-[10px] rounded-full border-2 border-[#f7f8f9] bg-[#131517]" />
+                    <span className="absolute top-[6px] -left-[20px] h-[10px] w-[10px] rounded-full border-2 border-[#f6f5f1] bg-[#2d4239]" />
                   )}
                   <span
                     className={`text-[14px] font-bold tabular-nums ${
@@ -841,14 +841,14 @@ export const LumaTimeline: React.FC<LumaTimelineProps> = ({
                         }}
                         onMouseEnter={() => onHoverRace(race.id)}
                         onMouseLeave={() => onHoverRace(null)}
-                        className={`group relative flex items-start justify-between gap-4 rounded-[14px] p-4 text-left transition cursor-pointer ${
+                        className={`group relative flex items-start justify-between gap-4 rounded-[16px] p-4 text-left transition cursor-pointer ${
                           race.is_predicted
                             ? isSelected
-                              ? "border border-dashed border-[#131517] bg-[#f8f9fb] shadow-[0_4px_16px_rgba(19,21,23,0.08)]"
-                              : "border border-dashed border-[#c5cad3] bg-[#fafbfc] hover:border-[#8a9099] hover:bg-white"
+                              ? "border border-dashed border-[#2d4239] bg-[#f6f5f1] shadow-[0_4px_16px_rgba(45,66,57,0.08)]"
+                              : "border border-dashed border-[#c9c6bc] bg-[#faf9f5] hover:border-[#686a65] hover:bg-[#fdfcfa]"
                             : isSelected
-                            ? "border border-[#131517] bg-white shadow-[0_4px_18px_rgba(19,21,23,0.08)]"
-                            : "border border-black/[0.07] bg-white shadow-[0_1px_2px_rgba(19,21,23,0.03)] hover:border-black/[0.18] hover:shadow-[0_4px_14px_rgba(19,21,23,0.06)]"
+                            ? "border border-[#2d4239] bg-[#fdfcfa] shadow-[0_6px_20px_rgba(45,66,57,0.1)]"
+                            : "border border-[#171816]/[0.09] bg-[#fdfcfa] shadow-[0_1px_2px_rgba(23,24,22,0.03)] hover:border-[#2d4239]/35 hover:shadow-[0_6px_16px_rgba(23,24,22,0.06)]"
                         }`}
                       >
                         {/* Left Text Stack */}

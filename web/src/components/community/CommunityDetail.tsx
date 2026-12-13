@@ -1,15 +1,18 @@
 import React, { useState } from "react";
 import {
+  Award,
   Calendar,
   CalendarPlus,
   Check,
   CheckCircle2,
+  ChevronRight,
   Clock,
   ExternalLink,
   Gauge,
   MapPin,
   MessageCircle,
   Navigation,
+  Plus,
   Share2,
   ShieldCheck,
   TrendingUp,
@@ -25,6 +28,7 @@ import {
   type CommunityEvent,
   type UserProfile,
 } from "../../types/community";
+import type { LogPresetInput, OutdoorLog } from "../../types/social";
 import {
   cancelCommunityEvent,
   cancelUserRsvp,
@@ -37,9 +41,14 @@ import { EventPoster } from "./EventPoster";
 interface CommunityDetailProps {
   event: CommunityEvent;
   user: UserProfile | null;
+  allEvents?: CommunityEvent[];
+  allLogs?: OutdoorLog[];
   onRequireLogin: (reason: string) => void;
   onRefresh: () => Promise<void>;
   onClose: () => void;
+  onSelectUser?: (userId: string) => void;
+  onSelectLog?: (log: OutdoorLog) => void;
+  onOpenCreateLog?: (preset: LogPresetInput) => void;
 }
 
 function formatKoDateTime(iso: string, endIso?: string | null): string {
@@ -64,9 +73,14 @@ function getInitials(name: string): string {
 export const CommunityDetail: React.FC<CommunityDetailProps> = ({
   event,
   user,
+  allEvents = [],
+  allLogs = [],
   onRequireLogin,
   onRefresh,
   onClose,
+  onSelectUser,
+  onSelectLog,
+  onOpenCreateLog,
 }) => {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -274,10 +288,104 @@ export const CommunityDetail: React.FC<CommunityDetailProps> = ({
               {event.title}
             </h2>
             <p className="mt-1 text-xs font-medium text-[#6b707a]">
-              호스트 · <strong className="text-[#131517]">{event.host?.display_name || "러너"}</strong>
+              호스트 ·{" "}
+              <button
+                type="button"
+                onClick={() => onSelectUser?.(event.host_id)}
+                className="font-bold text-[#131517] hover:underline"
+              >
+                {event.host?.display_name || "러너"}
+              </button>
             </p>
           </div>
         </div>
+
+        {/* 1b. Host Trust Profile Card (Session Experience + Recent Outdoor Logs) */}
+        {(() => {
+          const hostLogs = allLogs.filter(
+            (l) => l.user_id === event.host_id && l.visibility === "public"
+          );
+          const hostEvents = allEvents.filter(
+            (e) => e.host_id === event.host_id && e.status !== "cancelled"
+          );
+          const hostParticipants = hostEvents.reduce(
+            (sum, e) => sum + e.rsvps.filter((r) => r.status === "confirmed").length,
+            0
+          );
+          const hostRaceCount = hostLogs.filter((l) => l.entry_kind === "race").length;
+          const hostMountainCount = new Set(
+            hostLogs.map((l) => l.linked_trail_id).filter(Boolean)
+          ).size;
+
+          return (
+            <button
+              type="button"
+              onClick={() => onSelectUser?.(event.host_id)}
+              className="group w-full rounded-[14px] border border-black/[0.07] bg-white p-3.5 text-left transition hover:border-black/20 hover:shadow-[0_4px_16px_rgba(19,21,23,0.06)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#eceef1] text-xs font-bold text-[#3c4149] ring-1 ring-black/[0.08]">
+                    {event.host?.avatar_url ? (
+                      <img
+                        src={event.host.avatar_url}
+                        alt={event.host.display_name}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      getInitials(event.host?.display_name || "러너")
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[13.5px] font-bold text-[#131517]">
+                        {event.host?.display_name || "러너"}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#e4f5ec] px-1.5 py-0.2 text-[10px] font-bold text-[#0d7a48]">
+                        <Award className="h-2.5 w-2.5" />
+                        호스트
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] font-semibold text-[#6b707a] tabular-nums">
+                      세션 {Math.max(1, hostEvents.length)}회 · 누적 {Math.max(confirmed.length, hostParticipants)}명
+                      {hostRaceCount > 0 ? ` · 대회 ${hostRaceCount}회` : ""}
+                      {hostMountainCount > 0 ? ` · 명산 ${hostMountainCount}곳` : ""}
+                    </div>
+                  </div>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-bold text-[#5f6570] group-hover:text-[#131517]">
+                  프로필
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </span>
+              </div>
+
+              {hostLogs.length > 0 && (
+                <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-black/[0.05] pt-2.5">
+                  {hostLogs.slice(0, 3).map((hl) => (
+                    <div
+                      key={hl.id}
+                      className="relative h-16 overflow-hidden rounded-[8px] bg-[#f2f4f7]"
+                    >
+                      {hl.photos[0] ? (
+                        <img src={hl.photos[0]} alt={hl.title} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full flex-col justify-between bg-[#1c2434] p-1.5 text-white">
+                          <span className="truncate text-[8.5px] font-bold opacity-80">
+                            {hl.activity_date.slice(5)}
+                          </span>
+                          <span className="truncate text-[10px] font-extrabold">
+                            {hl.distance_km ? `${hl.distance_km}K` : hl.title}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </button>
+          );
+        })()}
 
         {/* 2. Date & Location */}
         <div className="space-y-3">
@@ -586,13 +694,22 @@ export const CommunityDetail: React.FC<CommunityDetailProps> = ({
           ) : (
             <div className="space-y-2">
               {confirmed.map((r) => (
-                <div key={r.id} className="flex items-center gap-2.5 text-xs">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#eceef1] text-[10.5px] font-bold text-[#3c4149]">
-                    {getInitials(r.user?.display_name || "러너")}
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => onSelectUser?.(r.user_id)}
+                  className="flex w-full items-center gap-2.5 text-left text-xs hover:opacity-80"
+                >
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#eceef1] text-[10.5px] font-bold text-[#3c4149]">
+                    {r.user?.avatar_url ? (
+                      <img src={r.user.avatar_url} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      getInitials(r.user?.display_name || "러너")
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-[#131517]">
+                      <span className="font-bold text-[#131517] hover:underline">
                         {r.user?.display_name || "러너"}
                       </span>
                       {r.user_id === event.host_id && (
@@ -610,11 +727,86 @@ export const CommunityDetail: React.FC<CommunityDetailProps> = ({
                       <p className="truncate text-[11px] text-[#7d828c]">{r.note}</p>
                     )}
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
         </div>
+
+        {/* 8. Together Memories — Session Logs Linked to this Event */}
+        {(() => {
+          const sessionLogs = allLogs.filter(
+            (l) => l.linked_event_id === event.id && (l.visibility === "public" || l.user_id === user?.id)
+          );
+          return (
+            <div className="rounded-[14px] border border-black/[0.07] bg-white p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-[#131517]">
+                  함께 달린 추억 ({sessionLogs.length})
+                </h3>
+                {onOpenCreateLog && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenCreateLog({
+                        entry_kind: "session",
+                        activity_type: event.activity_type,
+                        activity_date: event.start_at.slice(0, 10),
+                        title: `${event.title} 함께 달렸어요`,
+                        region: event.region,
+                        city: event.city,
+                        place_name: event.venue,
+                        lat: event.lat,
+                        lng: event.lng,
+                        distance_km: event.distance_km,
+                        elevation_gain_m: event.elevation_gain_m,
+                        linked_event_id: event.id,
+                        cover_theme: event.cover_theme,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-full bg-[#131517] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-black"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>세션 후기 남기기</span>
+                  </button>
+                )}
+              </div>
+
+              {sessionLogs.length === 0 ? (
+                <p className="text-xs text-[#8a9099]">
+                  세션을 마친 뒤 사진과 후기를 남기면 이곳과 내 날짜 캘린더에 함께 저장됩니다.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {sessionLogs.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => onSelectLog?.(l)}
+                      className="flex w-full items-center gap-2.5 rounded-[10px] border border-black/[0.06] bg-[#fafbfc] p-2 text-left transition hover:border-black/20 hover:bg-white"
+                    >
+                      <EventPoster
+                        activityType={l.activity_type}
+                        coverTheme={l.cover_theme}
+                        coverImageUrl={l.photos[0] || null}
+                        footerLabel={l.activity_date.slice(5)}
+                        distanceKm={l.distance_km}
+                        region={l.region}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-[#131517]">{l.title}</div>
+                        <div className="mt-0.5 text-[11px] text-[#7d828c]">
+                          {l.user?.display_name || "러너"} · {l.activity_date}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

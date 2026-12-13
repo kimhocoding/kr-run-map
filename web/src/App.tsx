@@ -24,6 +24,7 @@ import type {
   SyncMeta,
 } from "./types/race";
 import type { CommunityEvent, UserProfile } from "./types/community";
+import type { LogPresetInput, OutdoorLog } from "./types/social";
 import {
   daysUntil,
   haversineKm,
@@ -37,6 +38,12 @@ import {
   listCommunityEvents,
   signOutUser,
 } from "./services/communityService";
+import {
+  deleteOutdoorLog,
+  listOutdoorLogs,
+  listPublicProfiles,
+  updateOutdoorLogVisibility,
+} from "./services/socialService";
 import { consumeOAuthErrorFromUrl } from "./lib/supabase";
 import { LumaTimeline, type TabCounts } from "./components/LumaTimeline";
 import { MapCanvas } from "./components/MapCanvas";
@@ -48,6 +55,12 @@ import { CreateEventModal } from "./components/community/CreateEventModal";
 import { AuthModal } from "./components/community/AuthModal";
 import { DashboardHome, type SessionTemplatePreset } from "./components/DashboardHome";
 import { HikingHub } from "./components/hiking/HikingHub";
+import { HIKING_TRAILS } from "./data/hikingTrails";
+import { MyOutdoorMapHub } from "./components/social/MyOutdoorMapHub";
+import { CreateLogModal } from "./components/social/CreateLogModal";
+import { LogDetailSheet } from "./components/social/LogDetailSheet";
+import { ShareCardModal } from "./components/social/ShareCardModal";
+import { ProfileEditModal } from "./components/social/ProfileEditModal";
 
 const DEFAULT_FILTERS: FilterState = {
   query: "",
@@ -67,7 +80,7 @@ const DEFAULT_FILTERS: FilterState = {
 
 const BOOKMARK_STORAGE_KEY = "kr-run-map:bookmarks:v1";
 type AppViewMode = "discover" | "map";
-type AppSection = "dashboard" | "sessions" | "road" | "trail" | "hiking";
+type AppSection = "dashboard" | "sessions" | "road" | "trail" | "hiking" | "trekking" | "my_map";
 type MobileSheetSnap = "peek" | "half" | "full";
 
 function loadBookmarks(): Set<string> {
@@ -109,6 +122,16 @@ export const App: React.FC = () => {
   const [authModalState, setAuthModalState] = useState<{ open: boolean; reason?: string }>({
     open: false,
   });
+
+  // My Outdoor Map (Date-based Outdoor Activity Journal & Footprint Map)
+  const [outdoorLogs, setOutdoorLogs] = useState<OutdoorLog[]>([]);
+  const [publicProfiles, setPublicProfiles] = useState<UserProfile[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
+  const [createLogOpen, setCreateLogOpen] = useState(false);
+  const [createLogPreset, setCreateLogPreset] = useState<LogPresetInput | null>(null);
+  const [shareCardLog, setShareCardLog] = useState<OutdoorLog | null>(null);
+  const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [mapBounds, setMapBounds] = useState<MapBounds | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
 
@@ -180,8 +203,14 @@ export const App: React.FC = () => {
   // 1b. Load Auth Profile & Community Events (+ handle ?meetup=<id> deep-link)
   const refreshCommunity = useCallback(async () => {
     try {
-      const list = await listCommunityEvents();
+      const [list, logs, profs] = await Promise.all([
+        listCommunityEvents(),
+        listOutdoorLogs().catch(() => [] as OutdoorLog[]),
+        listPublicProfiles().catch(() => [] as UserProfile[]),
+      ]);
       setCommunityEvents(list);
+      setOutdoorLogs(logs);
+      setPublicProfiles(profs);
     } catch {
       // ignore
     } finally {
@@ -195,18 +224,31 @@ export const App: React.FC = () => {
     if (oauthErr) {
       setAuthModalState({ open: true, reason: oauthErr });
     }
-    Promise.all([getCurrentUserProfile(), listCommunityEvents()])
-      .then(([profile, events]) => {
+    Promise.all([
+      getCurrentUserProfile(),
+      listCommunityEvents(),
+      listOutdoorLogs().catch(() => [] as OutdoorLog[]),
+      listPublicProfiles().catch(() => [] as UserProfile[]),
+    ])
+      .then(([profile, events, logs, profs]) => {
         if (!mounted) return;
         setCurrentUser(profile);
         setCommunityEvents(events);
-        const meetupParam = new URLSearchParams(window.location.search).get("meetup");
-        const trailParam = new URLSearchParams(window.location.search).get("trail");
-        if (meetupParam && events.some((e) => e.id === meetupParam)) {
+        setOutdoorLogs(logs);
+        setPublicProfiles(profs);
+        const sp = new URLSearchParams(window.location.search);
+        const meetupParam = sp.get("meetup");
+        const trailParam = sp.get("trail");
+        const userParam = sp.get("user");
+        if (userParam) {
+          setActiveProfileId(userParam);
+          setActiveSection("my_map");
+        } else if (meetupParam && events.some((e) => e.id === meetupParam)) {
           setActiveSection("sessions");
           setSelectedMeetupId(meetupParam);
         } else if (trailParam) {
-          setActiveSection("hiking");
+          const matchedTrail = HIKING_TRAILS.find((t) => t.id === trailParam);
+          setActiveSection(matchedTrail?.type === "trekking" ? "trekking" : "hiking");
         }
       })
       .finally(() => {
@@ -216,6 +258,97 @@ export const App: React.FC = () => {
       mounted = false;
     };
   }, []);
+
+  const selectedLog = useMemo(
+    () => outdoorLogs.find((l) => l.id === selectedLogId) ?? null,
+    [outdoorLogs, selectedLogId]
+  );
+
+  const activeProfile = useMemo<UserProfile | null>(() => {
+    if (!activeProfileId) return currentUser;
+    if (currentUser && currentUser.id === activeProfileId) return currentUser;
+    const fromProfiles = publicProfiles.find((p) => p.id === activeProfileId);
+    if (fromProfiles) return fromProfiles;
+    const fromLog = outdoorLogs.find((l) => l.user_id === activeProfileId)?.user;
+    if (fromLog) return fromLog;
+    const fromEvent = communityEvents.find((e) => e.host_id === activeProfileId)?.host;
+    if (fromEvent) return fromEvent;
+    for (const ev of communityEvents) {
+      const rsvpUser = ev.rsvps.find((r) => r.user_id === activeProfileId)?.user;
+      if (rsvpUser) return rsvpUser;
+    }
+    return { id: activeProfileId, display_name: "러너" };
+  }, [activeProfileId, currentUser, publicProfiles, outdoorLogs, communityEvents]);
+
+  const handleOpenProfile = useCallback((userId: string) => {
+    setSelectedRaceId(null);
+    setSelectedMeetupId(null);
+    setSelectedLogId(null);
+    setViewMode("discover");
+    setActiveProfileId(userId);
+    setActiveSection("my_map");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("race");
+    url.searchParams.delete("meetup");
+    url.searchParams.delete("trail");
+    url.searchParams.set("user", userId);
+    window.history.replaceState({}, "", url.toString());
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const handleOpenMyOutdoorMap = useCallback(() => {
+    setSelectedRaceId(null);
+    setSelectedMeetupId(null);
+    setSelectedLogId(null);
+    setViewMode("discover");
+    setActiveProfileId(currentUser?.id ?? null);
+    setActiveSection("my_map");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("race");
+    url.searchParams.delete("meetup");
+    url.searchParams.delete("trail");
+    if (currentUser?.id) url.searchParams.set("user", currentUser.id);
+    else url.searchParams.delete("user");
+    window.history.replaceState({}, "", url.toString());
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [currentUser]);
+
+  const handleOpenCreateLog = useCallback(
+    (preset?: LogPresetInput) => {
+      setCreateLogPreset(preset ?? null);
+      if (!currentUser) {
+        setAuthModalState({
+          open: true,
+          reason: "나의 아웃도어 지도에 기록을 남기려면 먼저 로그인해 주세요.",
+        });
+        return;
+      }
+      setCreateLogOpen(true);
+    },
+    [currentUser]
+  );
+
+  const handleToggleLogVisibility = useCallback(
+    async (log: OutdoorLog) => {
+      if (!currentUser || currentUser.id !== log.user_id) return;
+      const nextVis = log.visibility === "public" ? "private" : "public";
+      await updateOutdoorLogVisibility(log.id, nextVis, currentUser);
+      setOutdoorLogs((prev) =>
+        prev.map((item) => (item.id === log.id ? { ...item, visibility: nextVis } : item))
+      );
+    },
+    [currentUser]
+  );
+
+  const handleDeleteLog = useCallback(
+    async (log: OutdoorLog) => {
+      if (!currentUser || currentUser.id !== log.user_id) return;
+      await deleteOutdoorLog(log.id, currentUser);
+      setOutdoorLogs((prev) => prev.filter((item) => item.id !== log.id));
+      setSelectedLogId(null);
+    },
+    [currentUser]
+  );
 
   const selectedMeetup = useMemo(
     () => communityEvents.find((e) => e.id === selectedMeetupId) ?? null,
@@ -258,6 +391,14 @@ export const App: React.FC = () => {
       setViewMode("discover");
       setSelectedRaceId(null);
       setSelectedMeetupId(null);
+      setSelectedLogId(null);
+      if (section !== "my_map") {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("user")) {
+          url.searchParams.delete("user");
+          window.history.replaceState({}, "", url.toString());
+        }
+      }
       if (section === "road") {
         setFilters((prev) => ({
           ...prev,
@@ -535,32 +676,43 @@ export const App: React.FC = () => {
   if (viewMode === "discover") {
     const activeSessionCount = communityEvents.filter((e) => e.status !== "cancelled").length;
     const isRaceSection = activeSection === "road" || activeSection === "trail";
-    const isDarkHeader = activeSection !== "dashboard";
+    const isMyMapSection = activeSection === "my_map";
+    const isDarkHeader = activeSection !== "dashboard" && !isMyMapSection;
     const isSharedHeroSection =
       activeSection === "sessions" || activeSection === "road" || activeSection === "trail";
 
     return (
-      <div className="min-h-dvh w-full bg-[#f7f8f9] text-[#131517]">
-        {/* Luma Ultra-Minimal Top Bar (No Cluttered Nav Tabs!) */}
+      <div className="min-h-dvh w-full bg-[#f6f5f1] text-[#171816]">
+        {/* Back to Raw — Raw Stone & Contour Minimal Top Bar */}
         <header
           className={`sticky top-0 z-[500] backdrop-blur-md transition ${
-            isDarkHeader
-              ? "border-b border-white/10 bg-[#2d455b]/85 text-white"
-              : "bg-[#e9ecf5]/70 text-[#131517]"
+            isMyMapSection
+              ? "border-b border-[#171816]/[0.09] bg-[#f6f5f1]/95 text-[#171816]"
+              : isDarkHeader
+              ? "border-b border-white/10 bg-[#1a2621]/90 text-white"
+              : "border-b border-[#171816]/[0.08] bg-[#f6f5f1]/90 text-[#171816]"
           }`}
         >
-          <div className="mx-auto flex max-w-[1160px] items-center justify-between gap-2 px-5 py-3.5 sm:px-7">
+          <div
+            className={`relative mx-auto flex items-center justify-between gap-2 px-5 sm:px-7 ${
+              isMyMapSection ? "h-[56px] max-w-none" : "max-w-[1160px] py-3.5"
+            }`}
+          >
             {/* Left: Brand Wordmark + Back to Dashboard when inside a sub-page */}
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => handleNavigateSection("dashboard")}
-                className={`shrink-0 text-[17px] font-bold tracking-[-0.03em] transition ${
-                  isDarkHeader ? "text-white hover:text-white/90" : "text-[#131517] hover:opacity-75"
+                className={`inline-flex shrink-0 items-center gap-1.5 text-[16.5px] font-extrabold tracking-[-0.03em] transition ${
+                  isDarkHeader ? "text-white hover:text-white/90" : "text-[#171816] hover:opacity-75"
                 }`}
               >
-                runmap
-                <span className={isDarkHeader ? "text-white/60" : "text-[#8a9099]"}>✦</span>
+                <span>Back to Raw</span>
+                <span
+                  className={`inline-block h-1.5 w-1.5 rounded-full ${
+                    isDarkHeader ? "bg-[#cfe0d6]" : "bg-[#2d4239]"
+                  }`}
+                />
               </button>
 
               {activeSection !== "dashboard" && (
@@ -570,7 +722,7 @@ export const App: React.FC = () => {
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                     isDarkHeader
                       ? "bg-white/14 text-white/90 hover:bg-white/24"
-                      : "bg-black/[0.06] text-[#3c4149] hover:bg-black/[0.1]"
+                      : "bg-[#eceae3] text-[#171816] hover:bg-[#e1ded4]"
                   }`}
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
@@ -579,50 +731,79 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            {/* Right: Minimal Luma Actions (Clock + Login / User Profile) */}
-            <div className="flex shrink-0 items-center gap-2.5 text-[12.5px] font-medium">
-              <span
-                className={`hidden tabular-nums sm:inline ${
-                  isDarkHeader ? "text-white/75" : "text-[#7d828c]"
-                }`}
-              >
-                {clockLabel}
-              </span>
+            {/* Center Page Title on My Outdoor Map */}
+            {isMyMapSection && (
+              <div className="pointer-events-none absolute top-1/2 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 text-[14.5px] font-bold tracking-[-0.02em] text-[#171816] md:block">
+                {activeProfile && (!currentUser || activeProfile.id !== currentUser.id)
+                  ? `${activeProfile.display_name}의 아웃도어 지도`
+                  : "나의 아웃도어 지도"}
+              </div>
+            )}
 
-              {activeSection !== "dashboard" && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenCreateMeetup()}
-                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
-                    isDarkHeader
-                      ? "bg-white text-[#131517] hover:bg-neutral-100"
-                      : "bg-[#131517] text-white hover:bg-black"
+            {/* Right: Minimal Actions (Clock + CTA + Login / User Profile) */}
+            <div className="flex shrink-0 items-center gap-2.5 text-[12.5px] font-medium">
+              {!isMyMapSection && (
+                <span
+                  className={`hidden tabular-nums sm:inline ${
+                    isDarkHeader ? "text-white/75" : "text-[#686a65]"
                   }`}
                 >
+                  {clockLabel}
+                </span>
+              )}
+
+              {isMyMapSection ? (
+                <button
+                  type="button"
+                  onClick={() => handleOpenCreateLog()}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#2d4239] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#1e3028] active:scale-95"
+                >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>세션 만들기</span>
+                  <span>추억 기록</span>
                 </button>
+              ) : (
+                activeSection !== "dashboard" && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenCreateMeetup()}
+                    className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
+                      isDarkHeader
+                        ? "bg-[#fdfcfa] text-[#171816] hover:bg-white"
+                        : "bg-[#2d4239] text-white hover:bg-[#1e3028]"
+                    }`}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>세션 만들기</span>
+                  </button>
+                )
               )}
 
               {currentUser ? (
                 <div
                   className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-2 pl-2.5 text-xs font-semibold ${
                     isDarkHeader
-                      ? "bg-white/18 text-white ring-1 ring-white/20"
-                      : "bg-white/90 text-[#131517] ring-1 ring-black/[0.08]"
+                      ? "bg-white/16 text-white ring-1 ring-white/20"
+                      : "bg-[#fdfcfa] text-[#171816] ring-1 ring-[#171816]/[0.09]"
                   }`}
                 >
-                  {currentUser.avatar_url ? (
-                    <img
-                      src={currentUser.avatar_url}
-                      alt={currentUser.display_name}
-                      referrerPolicy="no-referrer"
-                      className="h-4.5 w-4.5 rounded-full object-cover"
-                    />
-                  ) : (
-                    <User className="h-3.5 w-3.5 opacity-80" />
-                  )}
-                  <span className="max-w-[90px] truncate">{currentUser.display_name}</span>
+                  <button
+                    type="button"
+                    onClick={handleOpenMyOutdoorMap}
+                    title="나의 아웃도어 지도 열기"
+                    className="inline-flex items-center gap-1.5 hover:opacity-80"
+                  >
+                    {currentUser.avatar_url ? (
+                      <img
+                        src={currentUser.avatar_url}
+                        alt={currentUser.display_name}
+                        referrerPolicy="no-referrer"
+                        className="h-4.5 w-4.5 rounded-full object-cover"
+                      />
+                    ) : (
+                      <User className="h-3.5 w-3.5 opacity-80" />
+                    )}
+                    <span className="max-w-[90px] truncate">{currentUser.display_name}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleSignOut}
@@ -638,8 +819,8 @@ export const App: React.FC = () => {
                   onClick={() => setAuthModalState({ open: true })}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     isDarkHeader
-                      ? "bg-white/18 text-white hover:bg-white/28"
-                      : "bg-white/85 text-[#3c4149] ring-1 ring-black/[0.07] hover:bg-white hover:text-[#131517]"
+                      ? "bg-white/16 text-white hover:bg-white/26"
+                      : "bg-[#fdfcfa] text-[#171816] ring-1 ring-[#171816]/[0.1] hover:border-[#2d4239]/30 hover:bg-white"
                   }`}
                 >
                   로그인
@@ -649,41 +830,88 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* SECTION 1: MAIN DASHBOARD (Pure Luma Home: Hero + 추천 세션 + 카테고리 허브) */}
+        {/* SECTION 1: MAIN DASHBOARD (Pure Luma Home: Hero + 추천 세션 + 2x2 카테고리 허브) */}
         {activeSection === "dashboard" && (
           <DashboardHome
             events={communityEvents}
             races={races}
+            outdoorLogs={outdoorLogs}
+            currentUser={currentUser}
             onNavigateSessions={() => handleNavigateSection("sessions")}
+            onNavigateMyOutdoorMap={handleOpenMyOutdoorMap}
             onNavigateRoadRaces={() => handleNavigateSection("road")}
             onNavigateTrailRaces={() => handleNavigateSection("trail")}
             onNavigateHiking={() => handleNavigateSection("hiking")}
+            onNavigateTrekking={() => handleNavigateSection("trekking")}
             onSelectSession={handleSelectMeetup}
             onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
           />
         )}
 
-        {/* SECTION 2: HIKING & TREKKING HUB (Full Korean 100대 명산 · 둘레길 Hub) */}
+        {/* SECTION 1b: MY OUTDOOR MAP (Road-Race Luma UI: Hero + Timeline/Calendar + Footprint Map Sidebar) */}
+        {activeSection === "my_map" && (
+          <MyOutdoorMapHub
+            clockLabel={clockLabel}
+            profile={activeProfile}
+            currentUser={currentUser}
+            allLogs={outdoorLogs}
+            allEvents={communityEvents}
+            onOpenCreateLog={(preset) => handleOpenCreateLog(preset)}
+            onSelectLog={(log) => setSelectedLogId(log.id)}
+            onSelectEvent={(ev) => {
+              setActiveSection("sessions");
+              handleSelectMeetup(ev);
+            }}
+            onOpenEditProfile={() => setProfileEditOpen(true)}
+            onOpenLogin={() => setAuthModalState({ open: true })}
+            onBackToMyMap={handleOpenMyOutdoorMap}
+          />
+        )}
+
+        {/* SECTION 2a: HIKING HUB (100대 명산 · 국내 대표 종주) */}
         {activeSection === "hiking" && (
           <HikingHub
+            key="hiking"
+            mode="hiking"
             clockLabel={clockLabel}
             hikingSessions={communityEvents.filter(
-              (e) =>
-                e.status !== "cancelled" &&
-                (e.activity_type === "hiking" || e.activity_type === "trekking")
+              (e) => e.status !== "cancelled" && e.activity_type === "hiking"
             )}
+            outdoorLogs={outdoorLogs}
             onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
             onSelectSession={(ev) => {
               setActiveSection("sessions");
               handleSelectMeetup(ev);
             }}
+            onSelectLog={(log) => setSelectedLogId(log.id)}
+            onOpenCreateLog={(preset) => handleOpenCreateLog(preset)}
           />
         )}
 
-        {/* SECTION 3/4/5: SESSIONS / ROAD RACES / TRAIL RACES (Atmospheric Hero + 2-Col Editorial) */}
+        {/* SECTION 2b: TREKKING HUB (국가숲길 · 코리아둘레길 · 올레 · 해안 · 섬길) */}
+        {activeSection === "trekking" && (
+          <HikingHub
+            key="trekking"
+            mode="trekking"
+            clockLabel={clockLabel}
+            hikingSessions={communityEvents.filter(
+              (e) => e.status !== "cancelled" && e.activity_type === "trekking"
+            )}
+            outdoorLogs={outdoorLogs}
+            onOpenCreateSession={(tpl) => handleOpenCreateMeetup(tpl)}
+            onSelectSession={(ev) => {
+              setActiveSection("sessions");
+              handleSelectMeetup(ev);
+            }}
+            onSelectLog={(log) => setSelectedLogId(log.id)}
+            onOpenCreateLog={(preset) => handleOpenCreateLog(preset)}
+          />
+        )}
+
+        {/* SECTION 3/4/5: SESSIONS / ROAD RACES / TRAIL RACES (Deep Moss Contour Hero + 2-Col Editorial) */}
         {isSharedHeroSection && (
           <>
-            <section className="luma-hero-bg relative overflow-hidden">
+            <section className="luma-hero-bg btr-contour-bg-dark relative overflow-hidden">
               <svg
                 aria-hidden="true"
                 viewBox="0 0 1440 460"
@@ -692,20 +920,20 @@ export const App: React.FC = () => {
               >
                 <defs>
                   <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6c87a6" stopOpacity="0.65" />
-                    <stop offset="100%" stopColor="#4f6c8c" stopOpacity="0.88" />
+                    <stop offset="0%" stopColor="#465c51" stopOpacity="0.6" />
+                    <stop offset="100%" stopColor="#2e4038" stopOpacity="0.88" />
                   </linearGradient>
                   <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#4c6b82" stopOpacity="0.82" />
-                    <stop offset="100%" stopColor="#2e4a5e" stopOpacity="0.95" />
+                    <stop offset="0%" stopColor="#32463d" stopOpacity="0.82" />
+                    <stop offset="100%" stopColor="#1e2d26" stopOpacity="0.95" />
                   </linearGradient>
                   <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#27474e" stopOpacity="0.92" />
-                    <stop offset="100%" stopColor="#162d36" stopOpacity="0.98" />
+                    <stop offset="0%" stopColor="#22322b" stopOpacity="0.92" />
+                    <stop offset="100%" stopColor="#141e1a" stopOpacity="0.98" />
                   </linearGradient>
                   <linearGradient id="sunGlow" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#e6f0fa" stopOpacity="0.5" />
-                    <stop offset="100%" stopColor="#8ea8c3" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#e6ece9" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#374a41" stopOpacity="0" />
                   </linearGradient>
                 </defs>
                 <circle cx="1120" cy="110" r="240" fill="url(#sunGlow)" />
@@ -729,14 +957,14 @@ export const App: React.FC = () => {
                 <path
                   d="M895 458 C 940 398, 995 372, 1052 332 C 1108 294, 1138 272, 1175 248 C 1222 218, 1270 194, 1320 178"
                   fill="none"
-                  stroke="#dbeafe"
+                  stroke="#e6ece9"
                   strokeWidth="2.4"
                   strokeDasharray="6 6"
                   strokeLinecap="round"
                   opacity="0.72"
                 />
-                <circle cx="1175" cy="248" r="5" fill="#ffffff" />
-                <circle cx="1175" cy="248" r="12" fill="#ffffff" fillOpacity="0.22" />
+                <circle cx="1175" cy="248" r="5" fill="#fdfcfa" />
+                <circle cx="1175" cy="248" r="12" fill="#fdfcfa" fillOpacity="0.22" />
               </svg>
               <div className="luma-hero-mask pointer-events-none absolute inset-0" />
 
@@ -875,44 +1103,44 @@ export const App: React.FC = () => {
               <aside className="w-full shrink-0 space-y-5 lg:sticky lg:top-6 lg:w-[320px]">
                 {/* Sidebar Summary Card (Luma's blue icon + title + desc + dark button) */}
                 <div>
-                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#7e9ab8] text-white shadow-xs">
+                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-[13px] bg-[#2d4239] text-white shadow-xs">
                     <Mountain className="h-5 w-5" />
                   </div>
-                  <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#131517]">
-                    대한민국 러닝 아카이브
+                  <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#171816]">
+                    Back to Raw 러닝 아카이브
                   </h3>
-                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#6b707a]">
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#686a65]">
                     공식 일정이 확정된 대회와 아직 발표 전인 작년 기준 예상 일정을 구분해 지도와
                     고도표로 한눈에 확인하세요.
                   </p>
 
                   {/* Clickable 4-metric Strip: Strictly Open / Official Confirmed / Predicted / All */}
-                  <div className="mt-4 grid grid-cols-4 gap-1 rounded-[12px] border border-black/[0.06] bg-white p-1.5 text-center tabular-nums">
+                  <div className="mt-4 grid grid-cols-4 gap-1 rounded-[14px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-1.5 text-center tabular-nums">
                     {(
                       [
                         {
                           id: "open" as const,
                           label: "신청 가능",
                           count: tabCounts.open,
-                          color: "text-[#0d7a48]",
+                          color: "text-[#2d4239]",
                         },
                         {
                           id: "confirmed" as const,
                           label: "공식 확정",
                           count: tabCounts.confirmed,
-                          color: "text-[#1d63dc]",
+                          color: "text-[#21382e]",
                         },
                         {
                           id: "predicted" as const,
                           label: "발표 전 예상",
                           count: tabCounts.predicted,
-                          color: "text-[#6b707a]",
+                          color: "text-[#686a65]",
                         },
                         {
                           id: "all" as const,
                           label: "전체",
                           count: tabCounts.all,
-                          color: "text-[#131517]",
+                          color: "text-[#171816]",
                         },
                       ] as const
                     ).map((m) => {
@@ -922,32 +1150,32 @@ export const App: React.FC = () => {
                           key={m.id}
                           type="button"
                           onClick={() => handleSelectScheduleTab(m.id)}
-                          className={`rounded-[9px] px-1 py-1.5 transition ${
+                          className={`rounded-[10px] px-1 py-1.5 transition ${
                             active
-                              ? "bg-[#f2f4f7] ring-1 ring-black/[0.12]"
-                              : "hover:bg-[#f7f8f9]"
+                              ? "bg-[#eceae3] ring-1 ring-[#2d4239]/25"
+                              : "hover:bg-[#f6f5f1]"
                           }`}
                         >
                           <div className={`text-[15px] font-bold ${m.color}`}>{m.count}</div>
-                          <div className="text-[10px] font-semibold text-[#7d828c]">{m.label}</div>
+                          <div className="text-[10px] font-semibold text-[#686a65]">{m.label}</div>
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Full-Width Luma Dark CTA Button */}
+                  {/* Full-Width Deep Moss CTA Button */}
                   <button
                     type="button"
                     onClick={() => setViewMode("map")}
-                    className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-[10px] bg-[#24272c] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#131517]"
+                    className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-full bg-[#2d4239] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1e3028]"
                   >
                     <MapIcon className="h-4 w-4" />
                     <span>전체 지도 크게 보기</span>
                   </button>
                 </div>
 
-                {/* Live Interactive Map Card (Luma Right Sidebar Apple Map Position!) */}
-                <div className="overflow-hidden rounded-[14px] border border-black/[0.08] bg-white shadow-[0_1px_4px_rgba(19,21,23,0.04)]">
+                {/* Live Interactive Map Card */}
+                <div className="overflow-hidden rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] shadow-[0_1px_4px_rgba(23,24,22,0.04)]">
                   <div className="h-[300px] w-full">
                     <MapCanvas
                       races={filteredRaces}
@@ -1005,11 +1233,26 @@ export const App: React.FC = () => {
                 activeCourse={activeCourse}
                 courseLoading={courseLoading}
                 isBookmarked={bookmarkedIds.has(selectedRace.id)}
+                relatedLogs={outdoorLogs.filter(
+                  (l) =>
+                    l.visibility === "public" &&
+                    (l.linked_race_id === selectedRace.id ||
+                      (l.linked_race_series_id &&
+                        l.linked_race_series_id === selectedRace.series_id))
+                )}
                 onToggleBookmark={handleToggleBookmark}
                 onHoverCoursePoint={setHoverCoursePoint}
                 onClose={handleCloseDetail}
                 onOpenReportModal={(r) => setReportModalState({ open: true, race: r })}
                 onJumpToMap={() => setViewMode("map")}
+                onSelectLog={(log) => {
+                  handleCloseDetail();
+                  setSelectedLogId(log.id);
+                }}
+                onCreateLogFromRace={(preset) => {
+                  handleCloseDetail();
+                  handleOpenCreateLog(preset);
+                }}
               />
             </div>
           </div>
@@ -1026,13 +1269,100 @@ export const App: React.FC = () => {
               <CommunityDetail
                 event={selectedMeetup}
                 user={currentUser}
+                allEvents={communityEvents}
+                allLogs={outdoorLogs}
                 onRequireLogin={(reason) => setAuthModalState({ open: true, reason })}
                 onRefresh={refreshCommunity}
                 onClose={handleCloseMeetup}
+                onSelectUser={handleOpenProfile}
+                onSelectLog={(log) => {
+                  handleCloseMeetup();
+                  setSelectedLogId(log.id);
+                }}
+                onOpenCreateLog={(preset) => {
+                  handleCloseMeetup();
+                  handleOpenCreateLog(preset);
+                }}
               />
             </div>
           </div>
         )}
+
+        {/* Outdoor Log Slide-Over Detail Sheet */}
+        {selectedLog && (
+          <div className="fixed inset-0 z-[840] flex justify-end">
+            <div
+              className="fixed inset-0 bg-black/28 backdrop-blur-[1.5px] transition-opacity"
+              onClick={() => setSelectedLogId(null)}
+            />
+            <div className="relative z-10 h-full w-full max-w-[520px] shadow-2xl">
+              <LogDetailSheet
+                log={selectedLog}
+                currentUser={currentUser}
+                onClose={() => setSelectedLogId(null)}
+                onSelectUser={handleOpenProfile}
+                onToggleVisibility={handleToggleLogVisibility}
+                onDeleteLog={handleDeleteLog}
+                onOpenShareCard={(l) => setShareCardLog(l)}
+                onOpenLinkedTrail={(trailId) => {
+                  setSelectedLogId(null);
+                  const url = new URL(window.location.href);
+                  url.searchParams.set("trail", trailId);
+                  window.history.replaceState({}, "", url.toString());
+                  const matchedTrail = HIKING_TRAILS.find((t) => t.id === trailId);
+                  setActiveSection(matchedTrail?.type === "trekking" ? "trekking" : "hiking");
+                }}
+                onOpenLinkedEvent={(evId) => {
+                  const ev = communityEvents.find((e) => e.id === evId);
+                  setSelectedLogId(null);
+                  if (ev) {
+                    setActiveSection("sessions");
+                    handleSelectMeetup(ev);
+                  }
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        <CreateLogModal
+          open={createLogOpen}
+          user={currentUser}
+          events={communityEvents}
+          initialPreset={createLogPreset}
+          onRequireLogin={() =>
+            setAuthModalState({
+              open: true,
+              reason: "아웃도어 기록을 남기려면 먼저 로그인해 주세요.",
+            })
+          }
+          onClose={() => {
+            setCreateLogOpen(false);
+            setCreateLogPreset(null);
+          }}
+          onCreated={(created) => {
+            setOutdoorLogs((prev) => [created, ...prev.filter((l) => l.id !== created.id)]);
+            setSelectedLogId(created.id);
+          }}
+        />
+
+        <ShareCardModal log={shareCardLog} onClose={() => setShareCardLog(null)} />
+
+        <ProfileEditModal
+          open={profileEditOpen}
+          user={currentUser}
+          onClose={() => setProfileEditOpen(false)}
+          onSaved={(updated) => {
+            setCurrentUser(updated);
+            setPublicProfiles((prev) => [
+              ...prev.filter((p) => p.id !== updated.id),
+              updated,
+            ]);
+            setOutdoorLogs((prev) =>
+              prev.map((l) => (l.user_id === updated.id ? { ...l, user: updated } : l))
+            );
+          }}
+        />
 
         <CreateEventModal
           open={createModalOpen}
@@ -1083,33 +1413,34 @@ export const App: React.FC = () => {
   // VIEW B: Fullscreen Interactive Map + Luma Left Timeline/Detail Split Mode
   // =========================================================================
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#f7f8f9] text-[#131517]">
-      {/* Slim Luma White Top Bar */}
-      <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-black/[0.07] bg-white px-4">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#f6f5f1] text-[#171816]">
+      {/* Slim Warm Stone Top Bar */}
+      <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-[#171816]/[0.09] bg-[#fdfcfa] px-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setViewMode("discover")}
-            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#eceef1] px-2.5 py-1.5 text-xs font-bold text-[#131517] transition hover:bg-[#e2e5ea]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#eceae3] px-3 py-1.5 text-xs font-bold text-[#171816] transition hover:bg-[#e1ded4]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>타임라인 홈</span>
           </button>
 
-          <span className="hidden text-[15px] font-bold tracking-[-0.03em] text-[#131517] sm:inline">
-            runmap<span className="text-[#7e9ab8]">✦</span>
+          <span className="hidden items-center gap-1.5 text-[15px] font-extrabold tracking-[-0.03em] text-[#171816] sm:inline-flex">
+            <span>Back to Raw</span>
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#2d4239]" />
           </span>
         </div>
 
         {/* Center Compact Search */}
         <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8a9099]" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#686a65]" />
           <input
             type="text"
             value={filters.query}
             onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
             placeholder="대회명, 지역(제주·춘천·영남알프스) 검색..."
-            className="w-full rounded-[9px] border border-black/[0.08] bg-[#f7f8f9] py-1.5 pr-3 pl-8.5 text-xs font-medium text-[#131517] placeholder:text-[#9aa0a8] focus:border-[#131517]/30 focus:bg-white focus:outline-none"
+            className="w-full rounded-[10px] border border-[#171816]/[0.09] bg-[#f6f5f1] py-1.5 pr-3 pl-8.5 text-xs font-medium text-[#171816] placeholder:text-[#686a65] focus:border-[#2d4239]/40 focus:bg-[#fdfcfa] focus:outline-none"
           />
         </div>
 
@@ -1117,10 +1448,10 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setOnlyBookmarks((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-xs font-semibold transition ${
+            className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold transition ${
               onlyBookmarks
-                ? "bg-[#131517] text-white"
-                : "bg-[#eceef1] text-[#3c4149] hover:bg-[#e2e5ea]"
+                ? "bg-[#2d4239] text-white"
+                : "bg-[#eceae3] text-[#171816] hover:bg-[#e1ded4]"
             }`}
           >
             <Heart
@@ -1135,7 +1466,7 @@ export const App: React.FC = () => {
             type="button"
             onClick={() => setNaverGuideOpen(true)}
             title="네이버 지도 연동"
-            className="hidden h-8 w-8 items-center justify-center rounded-[8px] bg-[#eceef1] text-[#3c4149] hover:bg-[#e2e5ea] sm:inline-flex"
+            className="hidden h-8 w-8 items-center justify-center rounded-full bg-[#eceae3] text-[#171816] hover:bg-[#e1ded4] sm:inline-flex"
           >
             <Settings className="h-3.5 w-3.5" />
           </button>
@@ -1143,7 +1474,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setReportModalState({ open: true, race: null })}
-            className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-[#24272c] px-3 text-xs font-bold text-white hover:bg-[#131517]"
+            className="inline-flex h-8 items-center gap-1 rounded-full bg-[#2d4239] px-3.5 text-xs font-bold text-white hover:bg-[#1e3028]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">제보</span>
@@ -1153,8 +1484,8 @@ export const App: React.FC = () => {
 
       {/* Split Map Workspace */}
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Desktop Left Luma Panel (450px) */}
-        <aside className="z-20 hidden h-full min-h-0 w-[450px] shrink-0 border-r border-black/[0.07] bg-[#f7f8f9] md:block">
+        {/* Desktop Left Panel (450px) */}
+        <aside className="z-20 hidden h-full min-h-0 w-[450px] shrink-0 border-r border-[#171816]/[0.09] bg-[#f6f5f1] md:block">
           {selectedRace ? (
             <RaceDetail
               race={selectedRace}

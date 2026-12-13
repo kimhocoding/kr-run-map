@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import type { CourseData } from "../../types/race";
 import type { CommunityEvent } from "../../types/community";
+import type { LogPresetInput, OutdoorLog } from "../../types/social";
 import {
   DIFFICULTY_META,
   downloadHikingGpx,
@@ -44,6 +45,7 @@ interface HikingDetailProps {
   course: CourseData;
   isBookmarked: boolean;
   relatedSessions: CommunityEvent[];
+  relatedLogs?: OutdoorLog[];
   onToggleBookmark: () => void;
   onClose: () => void;
   onHoverCoursePoint: (
@@ -51,6 +53,8 @@ interface HikingDetailProps {
   ) => void;
   onCreateSessionFromTrail: (template: SessionTemplatePreset) => void;
   onSelectSession: (ev: CommunityEvent) => void;
+  onSelectLog?: (log: OutdoorLog) => void;
+  onCreateLogFromTrail?: (preset: LogPresetInput) => void;
 }
 
 interface TrailWeather {
@@ -76,11 +80,14 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
   course,
   isBookmarked,
   relatedSessions,
+  relatedLogs = [],
   onToggleBookmark,
   onClose,
   onHoverCoursePoint,
   onCreateSessionFromTrail,
   onSelectSession,
+  onSelectLog,
+  onCreateLogFromTrail,
 }) => {
   const [weather, setWeather] = useState<TrailWeather | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(true);
@@ -167,7 +174,10 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
 
   const handleOpenSession = () => {
     onCreateSessionFromTrail({
-      title: `${trail.name} 함께 산행 세션`,
+      title:
+        trail.type === "trekking"
+          ? `${trail.name} 함께 트래킹 세션`
+          : `${trail.name} 함께 산행 세션`,
       activity_type: trail.type === "trekking" ? "trekking" : "hiking",
       region: trail.region,
       city: trail.city,
@@ -282,9 +292,17 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
             >
               <X className="h-4.5 w-4.5" />
             </button>
-            {trail.kfs_number && (
+            {trail.kfs_number ? (
               <span className="rounded-full bg-[#131517] px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
                 산림청 100대 명산 #{String(trail.kfs_number).padStart(2, "0")}
+              </span>
+            ) : trail.type === "traverse" ? (
+              <span className="rounded-full bg-[#1f3b5c] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                국내 대표 종주 코스
+              </span>
+            ) : (
+              <span className="rounded-full bg-[#0d7a48] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                트래킹 · 둘레길
               </span>
             )}
           </div>
@@ -462,7 +480,7 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
             {/* Synchronized Elevation Chart directly below Map */}
             <ElevationChart
               course={course}
-              isTrail={trail.type === "mountain"}
+              isTrail={trail.type !== "trekking"}
               onHoverPoint={handleHoverPoint}
             />
           </div>
@@ -673,6 +691,72 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
               </div>
             </div>
           )}
+
+          {/* Community Outdoor Logs for this Mountain / Trail */}
+          <div className="rounded-[14px] border border-black/[0.07] bg-white p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold text-[#131517]">
+                이 코스를 다녀온 러너들의 기록 ({relatedLogs.length})
+              </div>
+              {onCreateLogFromTrail && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onCreateLogFromTrail({
+                      entry_kind: "mountain",
+                      activity_type: trail.type === "trekking" ? "trekking" : "hiking",
+                      title: `${trail.name} 완등 기록`,
+                      region: trail.region,
+                      city: trail.city,
+                      place_name: trail.name,
+                      lat: trail.lat,
+                      lng: trail.lng,
+                      distance_km: trail.distance_km,
+                      elevation_gain_m: trail.elevation_gain_m,
+                      linked_trail_id: trail.id,
+                      cover_theme: trail.cover_theme,
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>내 완등 기록 남기기</span>
+                </button>
+              )}
+            </div>
+            {relatedLogs.length === 0 ? (
+              <p className="text-xs text-[#8a9099]">
+                아직 이 코스의 완주 기록이 없습니다. 첫 번째 산행·트래킹 추억과 스탬프를 남겨보세요!
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {relatedLogs.slice(0, 4).map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => onSelectLog?.(l)}
+                    className="flex w-full items-center gap-2.5 rounded-[10px] border border-black/[0.06] bg-[#fafbfc] p-2 text-left transition hover:border-black/20 hover:bg-white"
+                  >
+                    <EventPoster
+                      activityType={l.activity_type}
+                      coverTheme={l.cover_theme}
+                      coverImageUrl={l.photos[0] || null}
+                      footerLabel={l.activity_date.slice(5)}
+                      distanceKm={l.distance_km}
+                      region={l.region}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-bold text-[#131517]">{l.title}</div>
+                      <div className="mt-0.5 text-[11px] text-[#7d828c] tabular-nums">
+                        {l.user?.display_name || "러너"} · {l.activity_date}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Sticky Bottom Primary CTA */}
@@ -683,7 +767,11 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
             className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-[#131517] py-3 text-[13.5px] font-bold text-white shadow-sm transition hover:bg-black active:scale-[0.99]"
           >
             <Plus className="h-4 w-4" />
-            <span>이 코스로 하이킹 세션 열기</span>
+            <span>
+              {trail.type === "trekking"
+                ? "이 코스로 트래킹 세션 열기"
+                : "이 코스로 하이킹 세션 열기"}
+            </span>
           </button>
         </div>
       </div>
@@ -750,7 +838,7 @@ export const HikingDetail: React.FC<HikingDetailProps> = ({
                 <div className="border-b border-black/[0.06] bg-white p-3.5">
                   <ElevationChart
                     course={course}
-                    isTrail={trail.type === "mountain"}
+                    isTrail={trail.type !== "trekking"}
                     onHoverPoint={handleHoverPoint}
                   />
                 </div>

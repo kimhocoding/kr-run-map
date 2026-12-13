@@ -84,11 +84,13 @@ export const EventPoster: React.FC<EventPosterProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/30" />
         </>
       ) : (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 120 120"
-          className="pointer-events-none absolute inset-0 h-full w-full"
-        >
+        <>
+          <div className="btr-contour-bg-dark pointer-events-none absolute inset-0 opacity-80" />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 120 120"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          >
           {activityType === "trail" || activityType === "hiking" ? (
             <>
               <path
@@ -153,7 +155,8 @@ export const EventPoster: React.FC<EventPosterProps> = ({
               />
             </>
           )}
-        </svg>
+          </svg>
+        </>
       )}
 
       <div

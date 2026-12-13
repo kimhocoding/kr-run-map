@@ -162,7 +162,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
           <button
             type="button"
             onClick={onOpenCreate}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-[#131517] px-3.5 text-xs font-bold text-white shadow-xs transition hover:bg-black active:scale-95"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#2d4239] px-3.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#1e3028] active:scale-95"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>모임 만들기</span>
@@ -170,7 +170,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
         </div>
 
         {/* Activity Type Tabs (Running / Trail / Hiking / Trekking) */}
-        <div className="mb-3 flex items-center gap-1 overflow-x-auto border-b border-black/[0.07] no-scrollbar">
+        <div className="mb-3 flex items-center gap-1 overflow-x-auto border-b border-[#171816]/[0.09] no-scrollbar">
           {(
             [
               { id: "all" as const, label: "전체", count: counts.all, Icon: null },
@@ -188,20 +188,20 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
                 type="button"
                 onClick={() => setActivityFilter(t.id)}
                 className={`relative inline-flex shrink-0 items-center gap-1.5 px-3 py-2.5 text-[13px] font-bold transition ${
-                  active ? "text-[#131517]" : "text-[#7d828c] hover:text-[#131517]"
+                  active ? "text-[#171816]" : "text-[#686a65] hover:text-[#171816]"
                 }`}
               >
                 {Icon && <Icon className="h-3.5 w-3.5" />}
                 <span>{t.label}</span>
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
-                    active ? "bg-[#131517] text-white" : "bg-[#eceef1] text-[#6b707a]"
+                    active ? "bg-[#2d4239] text-white" : "bg-[#eceae3] text-[#686a65]"
                   }`}
                 >
                   {t.count}
                 </span>
                 {active && (
-                  <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[#131517]" />
+                  <span className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-[#2d4239]" />
                 )}
               </button>
             );
