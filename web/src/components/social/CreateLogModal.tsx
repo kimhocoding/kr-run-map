@@ -60,7 +60,80 @@ interface CreateLogModalProps {
 type ActivePanel = "none" | "location" | "link" | "metrics" | "activity";
 type LinkTab = "mountain" | "race" | "session";
 
+interface PlaceSearchResult {
+  id: string;
+  name: string;
+  sub: string;
+  lat: number;
+  lng: number;
+  region: string;
+  city: string;
+  source: "local" | "map";
+}
+
 const REGIONS = Object.keys(REGION_DEFAULT_COORDS);
+
+const KOREAN_PROVINCE_MAP: [string, string][] = [
+  ["서울", "서울"],
+  ["부산", "부산"],
+  ["대구", "대구"],
+  ["인천", "인천"],
+  ["광주", "광주"],
+  ["대전", "대전"],
+  ["울산", "울산"],
+  ["세종", "세종"],
+  ["경기", "경기"],
+  ["강원", "강원"],
+  ["충청북", "충북"],
+  ["충북", "충북"],
+  ["충청남", "충남"],
+  ["충남", "충남"],
+  ["전라북", "전북"],
+  ["전북", "전북"],
+  ["전라남", "전남"],
+  ["전남", "전남"],
+  ["경상북", "경북"],
+  ["경북", "경북"],
+  ["경상남", "경남"],
+  ["경남", "경남"],
+  ["제주", "제주"],
+];
+
+function inferRegionFromNominatim(
+  address: Record<string, string> | undefined,
+  lat: number,
+  lng: number
+): { region: string; city: string } {
+  const candidates = [
+    address?.province,
+    address?.state,
+    address?.city,
+    address?.county,
+  ].filter(Boolean) as string[];
+
+  for (const raw of candidates) {
+    for (const [prefix, mapped] of KOREAN_PROVINCE_MAP) {
+      if (raw.includes(prefix) && REGIONS.includes(mapped)) {
+        const cityPart =
+          address?.borough ||
+          address?.suburb ||
+          address?.town ||
+          address?.county ||
+          address?.city ||
+          "";
+        const cleanCity = cityPart.includes(prefix) ? "" : cityPart;
+        return { region: mapped, city: cleanCity };
+      }
+    }
+  }
+
+  // Korea rough bounding box fallback
+  if (lat >= 33.0 && lat <= 38.8 && lng >= 124.5 && lng <= 131.2) {
+    return findNearestRegion(lat, lng);
+  }
+  const overseasCity = address?.city || address?.town || address?.state || address?.country || "";
+  return { region: REGIONS.includes("해외") ? "해외" : "서울", city: overseasCity };
+}
 
 function todayIso(): string {
   const d = new Date();
@@ -131,6 +204,13 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
   const [raceCatalog, setRaceCatalog] = useState<RaceCatalogItem[]>([]);
   const [raceSearch, setRaceSearch] = useState("");
   const [trailSearch, setTrailSearch] = useState("");
+
+  // Real-world map place search (local spots/trails + OpenStreetMap Nominatim)
+  const [placeQuery, setPlaceQuery] = useState("");
+  const [remotePlaceResults, setRemotePlaceResults] = useState<PlaceSearchResult[]>([]);
+  const [searchingPlace, setSearchingPlace] = useState(false);
+  const [placeSearchError, setPlaceSearchError] = useState<string | null>(null);
+  const placeAbortRef = useRef<AbortController | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -452,6 +532,149 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
 
   const activePhoto = photos[activePhotoIdx] || photos[0] || null;
   const themeObj = COVER_THEMES.find((t) => t.id === coverTheme) || COVER_THEMES[2];
+  const localPlaceMatches = useMemo<PlaceSearchResult[]>(() => {
+    const q = placeQuery.trim().toLowerCase();
+    if (!q) return [];
+    const results: PlaceSearchResult[] = [];
+    for (const p of QUICK_SPOT_PRESETS) {
+      if (`${p.label} ${p.region} ${p.city} ${p.venue}`.toLowerCase().includes(q)) {
+        results.push({
+          id: `spot-${p.label}`,
+          name: p.label,
+          sub: `${p.region} ${p.city} · ${p.venue}`,
+          lat: p.lat,
+          lng: p.lng,
+          region: p.region,
+          city: p.city,
+          source: "local",
+        });
+      }
+    }
+    for (const t of HIKING_TRAILS) {
+      if (results.length >= 6) break;
+      if (`${t.name} ${t.mountain_name} ${t.region} ${t.city} ${t.trailhead}`.toLowerCase().includes(q)) {
+        results.push({
+          id: `trail-${t.id}`,
+          name: t.mountain_name || t.name,
+          sub: `${t.region} ${t.city} · ${t.trailhead || t.name}`,
+          lat: t.lat,
+          lng: t.lng,
+          region: t.region,
+          city: t.city,
+          source: "local",
+        });
+      }
+    }
+    return results.slice(0, 5);
+  }, [placeQuery]);
+
+  const runPlaceSearch = async (rawQuery: string) => {
+    const q = rawQuery.trim();
+    if (q.length < 2) {
+      setRemotePlaceResults([]);
+      setPlaceSearchError(null);
+      setSearchingPlace(false);
+      return;
+    }
+
+    placeAbortRef.current?.abort();
+    const controller = new AbortController();
+    placeAbortRef.current = controller;
+
+    setSearchingPlace(true);
+    setPlaceSearchError(null);
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=ko&limit=6&q=${encodeURIComponent(
+        q
+      )}`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) throw new Error("검색 응답 오류");
+      const data = (await res.json()) as Array<{
+        place_id: number;
+        name?: string;
+        display_name: string;
+        lat: string;
+        lon: string;
+        address?: Record<string, string>;
+      }>;
+
+      const mapped: PlaceSearchResult[] = data
+        .map<PlaceSearchResult | null>((item) => {
+          const parsedLat = Number(item.lat);
+          const parsedLng = Number(item.lon);
+          if (Number.isNaN(parsedLat) || Number.isNaN(parsedLng)) return null;
+          const inferred = inferRegionFromNominatim(item.address, parsedLat, parsedLng);
+          const primaryName =
+            item.name?.trim() || item.display_name.split(",")[0]?.trim() || q;
+          return {
+            id: `osm-${item.place_id}`,
+            name: primaryName,
+            sub: item.display_name,
+            lat: Number(parsedLat.toFixed(5)),
+            lng: Number(parsedLng.toFixed(5)),
+            region: inferred.region,
+            city: inferred.city,
+            source: "map",
+          };
+        })
+        .filter((x): x is PlaceSearchResult => x !== null);
+
+      setRemotePlaceResults(mapped);
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        setPlaceSearchError("실제 지도 검색에 잠시 실패했습니다. 지도를 직접 클릭해 지정할 수 있어요.");
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setSearchingPlace(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (activePanel !== "location") return;
+    const q = placeQuery.trim();
+    if (q.length < 2) {
+      setRemotePlaceResults([]);
+      setPlaceSearchError(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runPlaceSearch(q);
+    }, 420);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeQuery, activePanel]);
+
+  const combinedPlaceResults = useMemo(() => {
+    const out: PlaceSearchResult[] = [...localPlaceMatches];
+    for (const r of remotePlaceResults) {
+      const dup = out.some(
+        (existing) =>
+          Math.hypot(existing.lat - r.lat, existing.lng - r.lng) < 0.004 &&
+          existing.name === r.name
+      );
+      if (!dup) out.push(r);
+    }
+    return out.slice(0, 7);
+  }, [localPlaceMatches, remotePlaceResults]);
+
+  const handleSelectPlaceResult = (res: PlaceSearchResult) => {
+    setLat(res.lat);
+    setLng(res.lng);
+    setRegion(res.region);
+    setCity(res.city);
+    setPlaceName(res.name);
+    setExifAutoLocated(false);
+    setPlaceQuery("");
+    setRemotePlaceResults([]);
+    setPlaceSearchError(null);
+  };
+
   const shortPlace = [region, placeName.trim() || city.trim()].filter(Boolean).join(" · ");
   const actMeta = ACTIVITY_META[activityType];
 
@@ -703,12 +926,12 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
               onClick={() => togglePanel("location")}
               className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold transition ${
                 activePanel === "location"
-                  ? "bg-[#131517] text-white"
-                  : "bg-[#f3f4f6] text-[#131517] hover:bg-[#e7e9ee]"
+                  ? "bg-[#2d4239] text-white"
+                  : "bg-[#eceae3] text-[#171816] hover:bg-[#e1ded4]"
               }`}
             >
-              <MapPin className="h-3.5 w-3.5 opacity-75" />
-              <span className="max-w-[170px] truncate">{shortPlace || "위치 지정"}</span>
+              <MapPin className="h-3.5 w-3.5 opacity-80" />
+              <span className="max-w-[170px] truncate">{shortPlace || "위치 검색 · 지정"}</span>
             </button>
 
             {/* 3. Linked Mountain / Race / Session Pill */}
@@ -908,10 +1131,98 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
           )}
 
           {activePanel === "location" && (
-            <div className="mt-3 space-y-2.5 rounded-[14px] border border-black/[0.07] bg-[#f7f8f9] p-3.5">
-              <div className="flex items-center justify-between text-[11.5px] font-bold text-[#3c4149]">
-                <span>지도를 클릭해 정확한 추억 핀 위치를 지정하세요</span>
-                <span className="font-medium text-[#8a9099] tabular-nums">
+            <div className="mt-3 space-y-2.5 rounded-[14px] border border-[#171816]/[0.09] bg-[#f6f5f1] p-3.5">
+              {/* Real-World Place Search Input */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#686a65]" />
+                    <input
+                      type="text"
+                      value={placeQuery}
+                      onChange={(e) => setPlaceQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void runPlaceSearch(placeQuery);
+                        }
+                      }}
+                      placeholder="실제 장소·산·공원·주소 검색 (예: 북한산 백운대, 여의도 한강공원, 고베)"
+                      className="w-full rounded-[10px] border border-[#171816]/[0.1] bg-[#fdfcfa] py-2 pr-8 pl-8.5 text-xs font-medium text-[#171816] placeholder:text-[#686a65] focus:border-[#2d4239] focus:outline-none"
+                    />
+                    {placeQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlaceQuery("");
+                          setRemotePlaceResults([]);
+                          setPlaceSearchError(null);
+                        }}
+                        aria-label="검색어 지우기"
+                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-0.5 text-[#686a65] hover:text-[#171816]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void runPlaceSearch(placeQuery)}
+                    disabled={searchingPlace || placeQuery.trim().length < 2}
+                    className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-[10px] bg-[#2d4239] px-3 text-xs font-bold text-white transition hover:bg-[#1e3028] disabled:opacity-50"
+                  >
+                    {searchingPlace ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <span>검색</span>
+                    )}
+                  </button>
+                </div>
+
+                {/* Live Search Results Dropdown */}
+                {placeQuery.trim().length >= 2 && (
+                  <div className="max-h-44 overflow-y-auto rounded-[11px] border border-[#171816]/[0.09] bg-[#fdfcfa] shadow-sm">
+                    {combinedPlaceResults.length > 0 ? (
+                      <div className="divide-y divide-[#171816]/[0.06]">
+                        {combinedPlaceResults.map((res) => (
+                          <button
+                            key={res.id}
+                            type="button"
+                            onClick={() => handleSelectPlaceResult(res)}
+                            className="flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-[#f6f5f1]"
+                          >
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2d4239]" />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-xs font-bold text-[#171816]">
+                                  {res.name}
+                                </span>
+                                <span className="shrink-0 rounded bg-[#eceae3] px-1.5 py-0.2 text-[10px] font-semibold text-[#686a65]">
+                                  {res.region}
+                                </span>
+                              </div>
+                              <div className="truncate text-[11px] text-[#686a65]">{res.sub}</div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    ) : searchingPlace ? (
+                      <div className="flex items-center justify-center gap-1.5 py-3 text-xs font-medium text-[#686a65]">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>실제 지도 위치 검색 중...</span>
+                      </div>
+                    ) : (
+                      <div className="px-3 py-2.5 text-xs text-[#686a65]">
+                        {placeSearchError || "검색 결과가 없습니다. 다른 키워드나 지도를 클릭해 지정해 보세요."}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-[11.5px] font-bold text-[#171816]">
+                <span>검색하거나 지도를 클릭해 정확한 핀 위치를 지정하세요</span>
+                <span className="font-medium text-[#686a65] tabular-nums">
                   {lat.toFixed(4)}, {lng.toFixed(4)}
                 </span>
               </div>
@@ -919,7 +1230,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
               <MiniLocationMap
                 lat={lat}
                 lng={lng}
-                zoom={10.5}
+                zoom={11}
                 onPickLatLng={(nextLat, nextLng) => {
                   setLat(nextLat);
                   setLng(nextLng);
@@ -927,7 +1238,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
                   setRegion(near.region);
                   setExifAutoLocated(false);
                 }}
-                className="h-[160px] w-full rounded-[12px] ring-1 ring-black/[0.08]"
+                className="h-[180px] w-full rounded-[12px] ring-1 ring-[#171816]/[0.09]"
               />
 
               <div className="grid grid-cols-3 gap-2">
@@ -943,7 +1254,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
                       setLng(def.lng);
                     }
                   }}
-                  className="rounded-[9px] border border-black/[0.08] bg-white px-2.5 py-2 text-xs font-bold text-[#131517] focus:outline-none"
+                  className="rounded-[9px] border border-[#171816]/[0.09] bg-[#fdfcfa] px-2.5 py-2 text-xs font-bold text-[#171816] focus:outline-none"
                 >
                   {REGIONS.map((r) => (
                     <option key={r} value={r}>
@@ -956,14 +1267,14 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="시/구 (예: 속초시)"
-                  className="rounded-[9px] border border-black/[0.08] bg-white px-2.5 py-2 text-xs font-medium text-[#131517] focus:outline-none"
+                  className="rounded-[9px] border border-[#171816]/[0.09] bg-[#fdfcfa] px-2.5 py-2 text-xs font-medium text-[#171816] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={placeName}
                   onChange={(e) => setPlaceName(e.target.value)}
                   placeholder="장소명 (예: 설악산)"
-                  className="rounded-[9px] border border-black/[0.08] bg-white px-2.5 py-2 text-xs font-medium text-[#131517] focus:outline-none"
+                  className="rounded-[9px] border border-[#171816]/[0.09] bg-[#fdfcfa] px-2.5 py-2 text-xs font-medium text-[#171816] focus:outline-none"
                 />
               </div>
 
@@ -979,7 +1290,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
                       setLat(p.lat);
                       setLng(p.lng);
                     }}
-                    className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#4b525c] ring-1 ring-black/[0.07] hover:text-[#131517]"
+                    className="rounded-full bg-[#fdfcfa] px-2.5 py-1 text-[11px] font-semibold text-[#686a65] ring-1 ring-[#171816]/[0.08] hover:text-[#171816]"
                   >
                     {p.label}
                   </button>

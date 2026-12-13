@@ -683,12 +683,11 @@ export const App: React.FC = () => {
 
     return (
       <div className="min-h-dvh w-full bg-[#f6f5f1] text-[#171816]">
-        {/* Back to Raw — Raw Stone & Contour Minimal Top Bar */}
+        {/* Back to Raw — Raw Stone & Contour Minimal Top Bar (hidden on Fullscreen Option 1 My Outdoor Map) */}
+        {!isMyMapSection && (
         <header
           className={`sticky top-0 z-[500] backdrop-blur-md transition ${
-            isMyMapSection
-              ? "border-b border-[#171816]/[0.09] bg-[#f6f5f1]/95 text-[#171816]"
-              : isDarkHeader
+            isDarkHeader
               ? "border-b border-white/10 bg-[#1a2621]/90 text-white"
               : "border-b border-[#171816]/[0.08] bg-[#f6f5f1]/90 text-[#171816]"
           }`}
@@ -829,6 +828,7 @@ export const App: React.FC = () => {
             </div>
           </div>
         </header>
+        )}
 
         {/* SECTION 1: MAIN DASHBOARD (Pure Luma Home: Hero + 추천 세션 + 2x2 카테고리 허브) */}
         {activeSection === "dashboard" && (
@@ -848,7 +848,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* SECTION 1b: MY OUTDOOR MAP (Road-Race Luma UI: Hero + Timeline/Calendar + Footprint Map Sidebar) */}
+        {/* SECTION 1b: MY OUTDOOR MAP (Option 1 Fullscreen Photo-Pin Map + Option 2 Chronological Footprint Line) */}
         {activeSection === "my_map" && (
           <MyOutdoorMapHub
             clockLabel={clockLabel}
@@ -856,8 +856,10 @@ export const App: React.FC = () => {
             currentUser={currentUser}
             allLogs={outdoorLogs}
             allEvents={communityEvents}
+            onNavigateHome={() => handleNavigateSection("dashboard")}
             onOpenCreateLog={(preset) => handleOpenCreateLog(preset)}
             onSelectLog={(log) => setSelectedLogId(log.id)}
+            onOpenShareCard={(log) => setShareCardLog(log)}
             onSelectEvent={(ev) => {
               setActiveSection("sessions");
               handleSelectMeetup(ev);
