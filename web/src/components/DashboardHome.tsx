@@ -168,9 +168,34 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             <span>BACK TO RAW · MOVE TIME OUTSIDE</span>
           </div>
 
-          <h1 className="text-[40px] font-extrabold leading-[1.14] tracking-[-0.035em] text-[#171816] sm:text-[54px]">
-            함께 달리는 세션
-            <span className="mt-0.5 block text-[#2d4239]">나가자 밖으로</span>
+          <h1 className="text-[40px] font-extrabold leading-[1.16] tracking-[-0.035em] text-[#171816] sm:text-[56px]">
+            <span className="block">함께 달리는 세션</span>
+            <span className="relative mt-1 inline-block">
+              <span
+                className="relative z-10 bg-clip-text text-transparent"
+                style={{
+                  backgroundImage:
+                    "linear-gradient(95deg, #1b4332 0%, #2d6a4f 46%, #c85a32 100%)",
+                }}
+              >
+                나가자 밖으로
+              </span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 260 14"
+                fill="none"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute -bottom-1 left-0 h-[10px] w-full sm:-bottom-1.5 sm:h-[12px]"
+              >
+                <path
+                  d="M3 10.5C68 3.5 186 2.5 257 9.5"
+                  stroke="#c85a32"
+                  strokeOpacity="0.42"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
           </h1>
 
           <p className="mx-auto mt-4 max-w-[480px] break-keep text-[15px] leading-[1.65] font-medium text-[#686a65] sm:text-[16px]">
