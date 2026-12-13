@@ -171,15 +171,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
           <h1 className="text-[40px] font-extrabold leading-[1.16] tracking-[-0.035em] text-[#171816] sm:text-[56px]">
             <span className="block">함께 달리는 세션</span>
             <span className="relative mt-1 inline-block">
-              <span
-                className="relative z-10 bg-clip-text text-transparent"
-                style={{
-                  backgroundImage:
-                    "linear-gradient(95deg, #1b4332 0%, #2d6a4f 46%, #c85a32 100%)",
-                }}
-              >
-                나가자 밖으로
-              </span>
+              <span className="relative z-10 text-[#2d4239]">나가자 밖으로</span>
               <svg
                 aria-hidden="true"
                 viewBox="0 0 260 14"
@@ -190,7 +182,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
                 <path
                   d="M3 10.5C68 3.5 186 2.5 257 9.5"
                   stroke="#c85a32"
-                  strokeOpacity="0.42"
+                  strokeOpacity="0.52"
                   strokeWidth="4.5"
                   strokeLinecap="round"
                 />
