@@ -682,15 +682,15 @@ export const App: React.FC = () => {
       activeSection === "sessions" || activeSection === "road" || activeSection === "trail";
 
     return (
-      <div className="min-h-dvh w-full bg-[#f7f8f9] text-[#131517]">
-        {/* Luma Ultra-Minimal Top Bar (No Cluttered Nav Tabs!) */}
+      <div className="min-h-dvh w-full bg-[#f6f5f1] text-[#171816]">
+        {/* Back to Raw — Raw Stone & Contour Minimal Top Bar */}
         <header
           className={`sticky top-0 z-[500] backdrop-blur-md transition ${
             isMyMapSection
-              ? "border-b border-black/[0.07] bg-white/95 text-[#131517]"
+              ? "border-b border-[#171816]/[0.09] bg-[#f6f5f1]/95 text-[#171816]"
               : isDarkHeader
-              ? "border-b border-white/10 bg-[#2d455b]/85 text-white"
-              : "bg-[#e9ecf5]/70 text-[#131517]"
+              ? "border-b border-white/10 bg-[#1a2621]/90 text-white"
+              : "border-b border-[#171816]/[0.08] bg-[#f6f5f1]/90 text-[#171816]"
           }`}
         >
           <div
@@ -703,12 +703,16 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleNavigateSection("dashboard")}
-                className={`shrink-0 text-[17px] font-bold tracking-[-0.03em] transition ${
-                  isDarkHeader ? "text-white hover:text-white/90" : "text-[#131517] hover:opacity-75"
+                className={`inline-flex shrink-0 items-center gap-1.5 text-[16.5px] font-extrabold tracking-[-0.03em] transition ${
+                  isDarkHeader ? "text-white hover:text-white/90" : "text-[#171816] hover:opacity-75"
                 }`}
               >
-                Back to Raw
-                <span className={isDarkHeader ? "text-white/60" : "text-[#8a9099]"}>✦</span>
+                <span>Back to Raw</span>
+                <span
+                  className={`inline-block h-1.5 w-1.5 rounded-full ${
+                    isDarkHeader ? "bg-[#cfe0d6]" : "bg-[#2d4239]"
+                  }`}
+                />
               </button>
 
               {activeSection !== "dashboard" && (
@@ -718,7 +722,7 @@ export const App: React.FC = () => {
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                     isDarkHeader
                       ? "bg-white/14 text-white/90 hover:bg-white/24"
-                      : "border border-black/[0.08] bg-white text-[#3c4149] hover:bg-[#f2f4f7]"
+                      : "bg-[#eceae3] text-[#171816] hover:bg-[#e1ded4]"
                   }`}
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
@@ -727,21 +731,21 @@ export const App: React.FC = () => {
               )}
             </div>
 
-            {/* Center Page Title on My Outdoor Map (Option 2 Exact Look) */}
+            {/* Center Page Title on My Outdoor Map */}
             {isMyMapSection && (
-              <div className="pointer-events-none absolute top-1/2 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 text-[15px] font-bold tracking-[-0.02em] text-[#131517] md:block">
+              <div className="pointer-events-none absolute top-1/2 left-1/2 hidden -translate-x-1/2 -translate-y-1/2 text-[14.5px] font-bold tracking-[-0.02em] text-[#171816] md:block">
                 {activeProfile && (!currentUser || activeProfile.id !== currentUser.id)
                   ? `${activeProfile.display_name}의 아웃도어 지도`
                   : "나의 아웃도어 지도"}
               </div>
             )}
 
-            {/* Right: Minimal Luma Actions (Clock + CTA + Login / User Profile) */}
+            {/* Right: Minimal Actions (Clock + CTA + Login / User Profile) */}
             <div className="flex shrink-0 items-center gap-2.5 text-[12.5px] font-medium">
               {!isMyMapSection && (
                 <span
                   className={`hidden tabular-nums sm:inline ${
-                    isDarkHeader ? "text-white/75" : "text-[#7d828c]"
+                    isDarkHeader ? "text-white/75" : "text-[#686a65]"
                   }`}
                 >
                   {clockLabel}
@@ -752,7 +756,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleOpenCreateLog()}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#131517] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-black active:scale-95"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#2d4239] px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#1e3028] active:scale-95"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>추억 기록</span>
@@ -762,10 +766,10 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleOpenCreateMeetup()}
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
+                    className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold shadow-xs transition active:scale-95 ${
                       isDarkHeader
-                        ? "bg-white text-[#131517] hover:bg-neutral-100"
-                        : "bg-[#131517] text-white hover:bg-black"
+                        ? "bg-[#fdfcfa] text-[#171816] hover:bg-white"
+                        : "bg-[#2d4239] text-white hover:bg-[#1e3028]"
                     }`}
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -778,8 +782,8 @@ export const App: React.FC = () => {
                 <div
                   className={`inline-flex items-center gap-1.5 rounded-full py-1 pr-2 pl-2.5 text-xs font-semibold ${
                     isDarkHeader
-                      ? "bg-white/18 text-white ring-1 ring-white/20"
-                      : "bg-white/90 text-[#131517] ring-1 ring-black/[0.08]"
+                      ? "bg-white/16 text-white ring-1 ring-white/20"
+                      : "bg-[#fdfcfa] text-[#171816] ring-1 ring-[#171816]/[0.09]"
                   }`}
                 >
                   <button
@@ -815,8 +819,8 @@ export const App: React.FC = () => {
                   onClick={() => setAuthModalState({ open: true })}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     isDarkHeader
-                      ? "bg-white/18 text-white hover:bg-white/28"
-                      : "bg-white/85 text-[#3c4149] ring-1 ring-black/[0.07] hover:bg-white hover:text-[#131517]"
+                      ? "bg-white/16 text-white hover:bg-white/26"
+                      : "bg-[#fdfcfa] text-[#171816] ring-1 ring-[#171816]/[0.1] hover:border-[#2d4239]/30 hover:bg-white"
                   }`}
                 >
                   로그인
@@ -904,10 +908,10 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* SECTION 3/4/5: SESSIONS / ROAD RACES / TRAIL RACES (Atmospheric Hero + 2-Col Editorial) */}
+        {/* SECTION 3/4/5: SESSIONS / ROAD RACES / TRAIL RACES (Deep Moss Contour Hero + 2-Col Editorial) */}
         {isSharedHeroSection && (
           <>
-            <section className="luma-hero-bg relative overflow-hidden">
+            <section className="luma-hero-bg btr-contour-bg-dark relative overflow-hidden">
               <svg
                 aria-hidden="true"
                 viewBox="0 0 1440 460"
@@ -916,20 +920,20 @@ export const App: React.FC = () => {
               >
                 <defs>
                   <linearGradient id="ridgeFar" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6c87a6" stopOpacity="0.65" />
-                    <stop offset="100%" stopColor="#4f6c8c" stopOpacity="0.88" />
+                    <stop offset="0%" stopColor="#465c51" stopOpacity="0.6" />
+                    <stop offset="100%" stopColor="#2e4038" stopOpacity="0.88" />
                   </linearGradient>
                   <linearGradient id="ridgeMid" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#4c6b82" stopOpacity="0.82" />
-                    <stop offset="100%" stopColor="#2e4a5e" stopOpacity="0.95" />
+                    <stop offset="0%" stopColor="#32463d" stopOpacity="0.82" />
+                    <stop offset="100%" stopColor="#1e2d26" stopOpacity="0.95" />
                   </linearGradient>
                   <linearGradient id="ridgeNear" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#27474e" stopOpacity="0.92" />
-                    <stop offset="100%" stopColor="#162d36" stopOpacity="0.98" />
+                    <stop offset="0%" stopColor="#22322b" stopOpacity="0.92" />
+                    <stop offset="100%" stopColor="#141e1a" stopOpacity="0.98" />
                   </linearGradient>
                   <linearGradient id="sunGlow" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#e6f0fa" stopOpacity="0.5" />
-                    <stop offset="100%" stopColor="#8ea8c3" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#e6ece9" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#374a41" stopOpacity="0" />
                   </linearGradient>
                 </defs>
                 <circle cx="1120" cy="110" r="240" fill="url(#sunGlow)" />
@@ -953,14 +957,14 @@ export const App: React.FC = () => {
                 <path
                   d="M895 458 C 940 398, 995 372, 1052 332 C 1108 294, 1138 272, 1175 248 C 1222 218, 1270 194, 1320 178"
                   fill="none"
-                  stroke="#dbeafe"
+                  stroke="#e6ece9"
                   strokeWidth="2.4"
                   strokeDasharray="6 6"
                   strokeLinecap="round"
                   opacity="0.72"
                 />
-                <circle cx="1175" cy="248" r="5" fill="#ffffff" />
-                <circle cx="1175" cy="248" r="12" fill="#ffffff" fillOpacity="0.22" />
+                <circle cx="1175" cy="248" r="5" fill="#fdfcfa" />
+                <circle cx="1175" cy="248" r="12" fill="#fdfcfa" fillOpacity="0.22" />
               </svg>
               <div className="luma-hero-mask pointer-events-none absolute inset-0" />
 
@@ -1099,44 +1103,44 @@ export const App: React.FC = () => {
               <aside className="w-full shrink-0 space-y-5 lg:sticky lg:top-6 lg:w-[320px]">
                 {/* Sidebar Summary Card (Luma's blue icon + title + desc + dark button) */}
                 <div>
-                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#7e9ab8] text-white shadow-xs">
+                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-[13px] bg-[#2d4239] text-white shadow-xs">
                     <Mountain className="h-5 w-5" />
                   </div>
-                  <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#131517]">
-                    대한민국 러닝 아카이브
+                  <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#171816]">
+                    Back to Raw 러닝 아카이브
                   </h3>
-                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#6b707a]">
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#686a65]">
                     공식 일정이 확정된 대회와 아직 발표 전인 작년 기준 예상 일정을 구분해 지도와
                     고도표로 한눈에 확인하세요.
                   </p>
 
                   {/* Clickable 4-metric Strip: Strictly Open / Official Confirmed / Predicted / All */}
-                  <div className="mt-4 grid grid-cols-4 gap-1 rounded-[12px] border border-black/[0.06] bg-white p-1.5 text-center tabular-nums">
+                  <div className="mt-4 grid grid-cols-4 gap-1 rounded-[14px] border border-[#171816]/[0.09] bg-[#fdfcfa] p-1.5 text-center tabular-nums">
                     {(
                       [
                         {
                           id: "open" as const,
                           label: "신청 가능",
                           count: tabCounts.open,
-                          color: "text-[#0d7a48]",
+                          color: "text-[#2d4239]",
                         },
                         {
                           id: "confirmed" as const,
                           label: "공식 확정",
                           count: tabCounts.confirmed,
-                          color: "text-[#1d63dc]",
+                          color: "text-[#21382e]",
                         },
                         {
                           id: "predicted" as const,
                           label: "발표 전 예상",
                           count: tabCounts.predicted,
-                          color: "text-[#6b707a]",
+                          color: "text-[#686a65]",
                         },
                         {
                           id: "all" as const,
                           label: "전체",
                           count: tabCounts.all,
-                          color: "text-[#131517]",
+                          color: "text-[#171816]",
                         },
                       ] as const
                     ).map((m) => {
@@ -1146,32 +1150,32 @@ export const App: React.FC = () => {
                           key={m.id}
                           type="button"
                           onClick={() => handleSelectScheduleTab(m.id)}
-                          className={`rounded-[9px] px-1 py-1.5 transition ${
+                          className={`rounded-[10px] px-1 py-1.5 transition ${
                             active
-                              ? "bg-[#f2f4f7] ring-1 ring-black/[0.12]"
-                              : "hover:bg-[#f7f8f9]"
+                              ? "bg-[#eceae3] ring-1 ring-[#2d4239]/25"
+                              : "hover:bg-[#f6f5f1]"
                           }`}
                         >
                           <div className={`text-[15px] font-bold ${m.color}`}>{m.count}</div>
-                          <div className="text-[10px] font-semibold text-[#7d828c]">{m.label}</div>
+                          <div className="text-[10px] font-semibold text-[#686a65]">{m.label}</div>
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Full-Width Luma Dark CTA Button */}
+                  {/* Full-Width Deep Moss CTA Button */}
                   <button
                     type="button"
                     onClick={() => setViewMode("map")}
-                    className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-[10px] bg-[#24272c] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#131517]"
+                    className="mt-3.5 flex w-full items-center justify-center gap-2 rounded-full bg-[#2d4239] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1e3028]"
                   >
                     <MapIcon className="h-4 w-4" />
                     <span>전체 지도 크게 보기</span>
                   </button>
                 </div>
 
-                {/* Live Interactive Map Card (Luma Right Sidebar Apple Map Position!) */}
-                <div className="overflow-hidden rounded-[14px] border border-black/[0.08] bg-white shadow-[0_1px_4px_rgba(19,21,23,0.04)]">
+                {/* Live Interactive Map Card */}
+                <div className="overflow-hidden rounded-[16px] border border-[#171816]/[0.09] bg-[#fdfcfa] shadow-[0_1px_4px_rgba(23,24,22,0.04)]">
                   <div className="h-[300px] w-full">
                     <MapCanvas
                       races={filteredRaces}
@@ -1409,33 +1413,34 @@ export const App: React.FC = () => {
   // VIEW B: Fullscreen Interactive Map + Luma Left Timeline/Detail Split Mode
   // =========================================================================
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#f7f8f9] text-[#131517]">
-      {/* Slim Luma White Top Bar */}
-      <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-black/[0.07] bg-white px-4">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#f6f5f1] text-[#171816]">
+      {/* Slim Warm Stone Top Bar */}
+      <header className="z-30 flex h-[54px] shrink-0 items-center justify-between gap-3 border-b border-[#171816]/[0.09] bg-[#fdfcfa] px-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setViewMode("discover")}
-            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#eceef1] px-2.5 py-1.5 text-xs font-bold text-[#131517] transition hover:bg-[#e2e5ea]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#eceae3] px-3 py-1.5 text-xs font-bold text-[#171816] transition hover:bg-[#e1ded4]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>타임라인 홈</span>
           </button>
 
-          <span className="hidden text-[15px] font-bold tracking-[-0.03em] text-[#131517] sm:inline">
-            Back to Raw<span className="text-[#7e9ab8]">✦</span>
+          <span className="hidden items-center gap-1.5 text-[15px] font-extrabold tracking-[-0.03em] text-[#171816] sm:inline-flex">
+            <span>Back to Raw</span>
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#2d4239]" />
           </span>
         </div>
 
         {/* Center Compact Search */}
         <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8a9099]" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#686a65]" />
           <input
             type="text"
             value={filters.query}
             onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
             placeholder="대회명, 지역(제주·춘천·영남알프스) 검색..."
-            className="w-full rounded-[9px] border border-black/[0.08] bg-[#f7f8f9] py-1.5 pr-3 pl-8.5 text-xs font-medium text-[#131517] placeholder:text-[#9aa0a8] focus:border-[#131517]/30 focus:bg-white focus:outline-none"
+            className="w-full rounded-[10px] border border-[#171816]/[0.09] bg-[#f6f5f1] py-1.5 pr-3 pl-8.5 text-xs font-medium text-[#171816] placeholder:text-[#686a65] focus:border-[#2d4239]/40 focus:bg-[#fdfcfa] focus:outline-none"
           />
         </div>
 
@@ -1443,10 +1448,10 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setOnlyBookmarks((v) => !v)}
-            className={`inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-xs font-semibold transition ${
+            className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold transition ${
               onlyBookmarks
-                ? "bg-[#131517] text-white"
-                : "bg-[#eceef1] text-[#3c4149] hover:bg-[#e2e5ea]"
+                ? "bg-[#2d4239] text-white"
+                : "bg-[#eceae3] text-[#171816] hover:bg-[#e1ded4]"
             }`}
           >
             <Heart
@@ -1461,7 +1466,7 @@ export const App: React.FC = () => {
             type="button"
             onClick={() => setNaverGuideOpen(true)}
             title="네이버 지도 연동"
-            className="hidden h-8 w-8 items-center justify-center rounded-[8px] bg-[#eceef1] text-[#3c4149] hover:bg-[#e2e5ea] sm:inline-flex"
+            className="hidden h-8 w-8 items-center justify-center rounded-full bg-[#eceae3] text-[#171816] hover:bg-[#e1ded4] sm:inline-flex"
           >
             <Settings className="h-3.5 w-3.5" />
           </button>
@@ -1469,7 +1474,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setReportModalState({ open: true, race: null })}
-            className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-[#24272c] px-3 text-xs font-bold text-white hover:bg-[#131517]"
+            className="inline-flex h-8 items-center gap-1 rounded-full bg-[#2d4239] px-3.5 text-xs font-bold text-white hover:bg-[#1e3028]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">제보</span>
@@ -1479,8 +1484,8 @@ export const App: React.FC = () => {
 
       {/* Split Map Workspace */}
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Desktop Left Luma Panel (450px) */}
-        <aside className="z-20 hidden h-full min-h-0 w-[450px] shrink-0 border-r border-black/[0.07] bg-[#f7f8f9] md:block">
+        {/* Desktop Left Panel (450px) */}
+        <aside className="z-20 hidden h-full min-h-0 w-[450px] shrink-0 border-r border-[#171816]/[0.09] bg-[#f6f5f1] md:block">
           {selectedRace ? (
             <RaceDetail
               race={selectedRace}

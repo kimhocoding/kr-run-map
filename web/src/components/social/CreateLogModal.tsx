@@ -463,7 +463,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="relative flex max-h-[92dvh] w-full max-w-[740px] flex-col overflow-hidden rounded-[24px] border border-black/[0.08] bg-white shadow-[0_24px_80px_rgba(19,21,23,0.22)]"
+        className="relative flex max-h-[92dvh] w-full max-w-[740px] flex-col overflow-hidden rounded-[22px] border border-[#171816]/[0.09] bg-[#fdfcfa] shadow-[0_24px_80px_rgba(23,24,22,0.22)]"
       >
         {/* Hidden Shared Photo Input */}
         <input
@@ -491,7 +491,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
             >
               {visibility === "public" ? (
                 <>
-                  <Globe className="h-3.5 w-3.5 text-[#4f46e5]" />
+                  <Globe className="h-3.5 w-3.5 text-[#2d4239]" />
                   <span>전체 공개</span>
                 </>
               ) : (
@@ -1136,9 +1136,9 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
           )}
         </div>
 
-        {/* 3. Clean Footer Bar (Mockup 1 Exact Feel) */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-black/[0.06] bg-white px-5 py-3.5 sm:px-6">
-          <span className="hidden text-[11.5px] font-medium text-[#8a9099] sm:inline">
+        {/* 3. Clean Footer Bar */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#171816]/[0.09] bg-[#fdfcfa] px-5 py-3.5 sm:px-6">
+          <span className="hidden text-[11.5px] font-medium text-[#686a65] sm:inline">
             사진은 WebP로 자동 최적화되어 저장됩니다
           </span>
           <div className="ml-auto flex items-center gap-2">
@@ -1146,7 +1146,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.1] bg-white px-3.5 py-2 text-xs font-bold text-[#3c4149] transition hover:border-black/25 hover:text-[#131517]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#171816]/[0.1] bg-[#fdfcfa] px-3.5 py-2 text-xs font-bold text-[#171816] transition hover:border-[#2d4239]/35"
               >
                 <Camera className="h-3.5 w-3.5" />
                 <span>사진 추가</span>
@@ -1155,7 +1155,7 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
             <button
               type="submit"
               disabled={submitting || uploadingPhoto}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#131517] px-5 py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:bg-black active:scale-95 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#2d4239] px-5 py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:bg-[#1e3028] active:scale-95 disabled:opacity-60"
             >
               {submitting ? (
                 <>

@@ -299,9 +299,9 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
       {/* =====================================================================
           LEFT ON DESKTOP / BOTTOM ON MOBILE: SCROLLABLE PHOTO JOURNAL FEED
       ===================================================================== */}
-      <section className="order-2 flex w-full flex-1 flex-col bg-[#f7f8f9] lg:order-1 lg:h-full lg:w-[45%] lg:overflow-y-auto lg:border-r lg:border-black/[0.07]">
+      <section className="order-2 flex w-full flex-1 flex-col bg-[#f6f5f1] lg:order-1 lg:h-full lg:w-[45%] lg:overflow-y-auto lg:border-r lg:border-[#171816]/[0.09]">
         <div className="mx-auto w-full max-w-[620px] px-5 py-6 sm:px-7 sm:py-7">
-          {/* 1. Compact Profile Header Strip (Option 2 Signature) */}
+          {/* 1. Compact Profile Header Strip */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3.5">
               {profile?.avatar_url ? (
@@ -309,25 +309,25 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                   src={profile.avatar_url}
                   alt={profile.display_name}
                   referrerPolicy="no-referrer"
-                  className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white shadow-xs"
+                  className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-[#fdfcfa] shadow-xs"
                 />
               ) : (
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#131517] text-white shadow-xs">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2d4239] text-white shadow-xs">
                   {profile ? <User className="h-5 w-5" /> : <Compass className="h-5 w-5" />}
                 </div>
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h1 className="truncate text-[18px] font-bold tracking-[-0.025em] text-[#131517]">
+                  <h1 className="truncate text-[18px] font-bold tracking-[-0.025em] text-[#171816]">
                     {profile ? profile.display_name : "나의 아웃도어 지도"}
                   </h1>
                   {isViewingOther && hostedEvents.length > 0 && (
-                    <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-700">
+                    <span className="shrink-0 rounded-full bg-[#e6ece9] px-2 py-0.5 text-[10.5px] font-bold text-[#21382e]">
                       호스트 · {hostedEvents.length}회
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 truncate text-[12.5px] font-medium text-[#6b707a] tabular-nums">
+                <p className="mt-0.5 truncate text-[12.5px] font-medium text-[#686a65] tabular-nums">
                   {profile
                     ? `기록 ${summaryStats.totalLogs} · 완주 대회 ${summaryStats.raceCount} · 명산 ${summaryStats.kfsCount} · ${summaryStats.totalKm.toLocaleString()}km`
                     : "지도 위에 나의 러닝·등산·트래킹 추억 사진을 모아보세요"}
@@ -341,7 +341,7 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                 <button
                   type="button"
                   onClick={onBackToMyMap}
-                  className="rounded-full bg-[#eceef1] px-3 py-1.5 text-xs font-bold text-[#131517] transition hover:bg-[#e2e5ea]"
+                  className="rounded-full bg-[#eceae3] px-3 py-1.5 text-xs font-bold text-[#171816] transition hover:bg-[#e1ded4]"
                 >
                   내 지도로
                 </button>
@@ -352,7 +352,7 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                   onClick={onOpenEditProfile}
                   title="프로필 수정"
                   aria-label="프로필 수정"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-black/[0.08] bg-white text-[#5f6570] transition hover:border-black/20 hover:text-[#131517]"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#171816]/[0.09] bg-[#fdfcfa] text-[#686a65] transition hover:border-[#2d4239]/35 hover:text-[#171816]"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
@@ -363,10 +363,10 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                   onClick={handleShareProfile}
                   title="내 지도 링크 복사"
                   aria-label="내 지도 링크 복사"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-black/[0.08] bg-white text-[#5f6570] transition hover:border-black/20 hover:text-[#131517]"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#171816]/[0.09] bg-[#fdfcfa] text-[#686a65] transition hover:border-[#2d4239]/35 hover:text-[#171816]"
                 >
                   {copiedLink ? (
-                    <Check className="h-3.5 w-3.5 text-[#0d7a48]" />
+                    <Check className="h-3.5 w-3.5 text-[#2d4239]" />
                   ) : (
                     <Share2 className="h-3.5 w-3.5" />
                   )}
@@ -375,7 +375,7 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
             </div>
           </div>
 
-          {/* 2. Clean Filter Pill Row + Subtle View / Search Controls (Option 2 Signature) */}
+          {/* 2. Clean Filter Pill Row + Subtle View / Search Controls */}
           <div className="mt-5 flex flex-wrap items-center gap-1.5">
             {(
               [
@@ -393,8 +393,8 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                   onClick={() => setKindTab(pill.id)}
                   className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
                     active
-                      ? "bg-[#131517] text-white shadow-xs"
-                      : "border border-black/[0.08] bg-white text-[#3c4149] hover:border-black/20 hover:text-[#131517]"
+                      ? "bg-[#2d4239] text-white shadow-xs"
+                      : "border border-[#171816]/[0.09] bg-[#fdfcfa] text-[#171816] hover:border-[#2d4239]/35"
                   }`}
                 >
                   {pill.label}
@@ -410,8 +410,8 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                 aria-label="연도 선택"
                 className={`appearance-none rounded-full border py-1.5 pr-7 pl-3 text-[12.5px] font-semibold transition focus:outline-none cursor-pointer tabular-nums ${
                   yearFilter !== "all"
-                    ? "border-[#131517] bg-[#131517] text-white"
-                    : "border-black/[0.08] bg-white text-[#3c4149] hover:border-black/20"
+                    ? "border-[#2d4239] bg-[#2d4239] text-white"
+                    : "border-[#171816]/[0.09] bg-[#fdfcfa] text-[#171816] hover:border-[#2d4239]/35"
                 }`}
               >
                 <option value="all" className="bg-white text-[#131517]">
@@ -637,10 +637,10 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                             }}
                             onMouseEnter={() => setHoveredLogId(log.id)}
                             onMouseLeave={() => setHoveredLogId(null)}
-                            className={`group overflow-hidden rounded-[16px] bg-white text-left transition cursor-pointer ${
+                            className={`group overflow-hidden rounded-[16px] bg-[#fdfcfa] text-left transition cursor-pointer ${
                               isActive
-                                ? "ring-[1.5px] ring-[#131517] shadow-[0_8px_24px_rgba(19,21,23,0.09)]"
-                                : "ring-1 ring-black/[0.07] shadow-[0_1px_4px_rgba(19,21,23,0.03)] hover:ring-black/[0.2] hover:shadow-[0_6px_18px_rgba(19,21,23,0.06)]"
+                                ? "ring-[1.5px] ring-[#2d4239] shadow-[0_8px_24px_rgba(45,66,57,0.1)]"
+                                : "ring-1 ring-[#171816]/[0.09] shadow-[0_1px_4px_rgba(23,24,22,0.03)] hover:ring-[#2d4239]/35 hover:shadow-[0_6px_18px_rgba(23,24,22,0.06)]"
                             }`}
                           >
                             {/* Top Full-Bleed Natural-Ratio Photo Cover (Zero Sidebars, Portrait-Friendly) */}

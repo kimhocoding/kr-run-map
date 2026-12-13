@@ -84,17 +84,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
-      <div className="relative w-full max-w-[400px] overflow-hidden rounded-[20px] border border-black/[0.08] bg-white shadow-2xl">
+      <div className="relative w-full max-w-[400px] overflow-hidden rounded-[20px] border border-[#171816]/[0.09] bg-[#fdfcfa] shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between px-6 pt-6 pb-3">
           <div>
-            <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[#131517] text-white">
+            <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[#2d4239] text-white">
               <User className="h-5 w-5" />
             </div>
-            <h3 className="text-[20px] font-bold tracking-[-0.02em] text-[#131517]">
+            <h3 className="text-[20px] font-bold tracking-[-0.02em] text-[#171816]">
               {mode === "signup" ? "5초 간편 가입" : "Back to Raw 로그인"}
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-[#6b707a]">
+            <p className="mt-1 text-xs leading-relaxed text-[#686a65]">
               {reason ||
                 "세션 개설과 참가 신청(RSVP)을 위해 이메일로 바로 시작하세요."}
             </p>
@@ -248,7 +248,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-[11px] bg-[#131517] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-black disabled:opacity-60"
+                  className="w-full rounded-full bg-[#2d4239] py-2.5 text-[13.5px] font-bold text-white transition hover:bg-[#1e3028] disabled:opacity-60"
                 >
                   {submitting
                     ? "처리 중..."

@@ -53,11 +53,11 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
   return (
     <div className="flex h-full flex-col bg-[#f7f8f9] text-[#131517]">
       {/* Clean Top Toolbar */}
-      <div className="flex shrink-0 items-center justify-between border-b border-black/[0.07] bg-white px-4 py-3">
+      <div className="flex shrink-0 items-center justify-between border-b border-[#171816]/[0.09] bg-[#fdfcfa] px-4 py-3">
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-[9px] text-[#5f6570] transition hover:bg-[#eceef1] hover:text-[#131517]"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-[9px] text-[#686a65] transition hover:bg-[#eceae3] hover:text-[#171816]"
           aria-label="닫기"
         >
           <X className="h-4 w-4" />
@@ -67,7 +67,7 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
           <button
             type="button"
             onClick={() => onOpenShareCard(log)}
-            className="inline-flex h-7 items-center gap-1 rounded-[8px] bg-[#131517] px-2.5 text-xs font-bold text-white transition hover:bg-black"
+            className="inline-flex h-7 items-center gap-1 rounded-full bg-[#2d4239] px-3 text-xs font-bold text-white transition hover:bg-[#1e3028]"
           >
             <Instagram className="h-3.5 w-3.5" />
             <span>카드 저장</span>
@@ -79,7 +79,7 @@ export const LogDetailSheet: React.FC<LogDetailSheetProps> = ({
                 type="button"
                 onClick={() => onToggleVisibility(log)}
                 title={log.visibility === "public" ? "나만 보기로 전환" : "전체 공개로 전환"}
-                className="inline-flex h-7 items-center gap-1 rounded-[8px] bg-[#eceef1] px-2.5 text-xs font-semibold text-[#3c4149] hover:bg-[#e2e5ea]"
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-[#eceae3] px-2.5 text-xs font-semibold text-[#171816] hover:bg-[#e1ded4]"
               >
                 {log.visibility === "public" ? (
                   <>

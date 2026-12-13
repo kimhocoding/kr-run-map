@@ -9,17 +9,17 @@ interface RaceThumbProps {
 
 /** Deterministic curated Swiss-editorial poster palette per race */
 const ROAD_THEMES = [
-  { bg: "from-[#1c2434] to-[#324663]", accent: "#93c5fd", text: "#ffffff" },
-  { bg: "from-[#27272a] to-[#3f3f46]", accent: "#fde68a", text: "#ffffff" },
-  { bg: "from-[#1e293b] to-[#475569]", accent: "#a7f3d0", text: "#ffffff" },
-  { bg: "from-[#edf2f7] to-[#dce5f0]", accent: "#1d63dc", text: "#131517" },
+  { bg: "from-[#2b3b33] to-[#17211c]", accent: "#cfe0d6", text: "#ffffff" },
+  { bg: "from-[#4e4a41] to-[#272520]", accent: "#e8dfd1", text: "#ffffff" },
+  { bg: "from-[#364b52] to-[#1c282d]", accent: "#cfe3e8", text: "#ffffff" },
+  { bg: "from-[#eceae3] to-[#dfdcd2]", accent: "#2d4239", text: "#171816" },
 ];
 
 const TRAIL_THEMES = [
-  { bg: "from-[#12352c] to-[#1f5747]", accent: "#a7f3d0", text: "#ffffff" },
-  { bg: "from-[#1f2f2b] to-[#35524a]", accent: "#fde68a", text: "#ffffff" },
-  { bg: "from-[#1b3039] to-[#2c5160]", accent: "#93c5fd", text: "#ffffff" },
-  { bg: "from-[#eef4f1] to-[#d9e7e0]", accent: "#0d7a48", text: "#131517" },
+  { bg: "from-[#23382e] to-[#13211b]", accent: "#cfe0d6", text: "#ffffff" },
+  { bg: "from-[#374a41] to-[#1e2d26]", accent: "#e8dfd1", text: "#ffffff" },
+  { bg: "from-[#4a4136] to-[#28231c]", accent: "#f0d9c2", text: "#ffffff" },
+  { bg: "from-[#e6ece9] to-[#d6e0db]", accent: "#21382e", text: "#171816" },
 ];
 
 function hashStr(s: string): number {

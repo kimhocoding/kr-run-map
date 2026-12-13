@@ -432,8 +432,8 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                       onClick={() => handleSelectActivity(id)}
                       className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-bold transition ${
                         active
-                          ? "bg-[#131517] text-white shadow-xs"
-                          : "bg-[#f3f4f6] text-[#5f6570] hover:bg-[#e7e9ee] hover:text-[#131517]"
+                          ? "bg-[#2d4239] text-white shadow-xs"
+                          : "bg-[#eceae3] text-[#686a65] hover:bg-[#e1ded4] hover:text-[#171816]"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -443,18 +443,18 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                 })}
               </div>
 
-              {/* 2. Large Borderless Luma Inline Event Title */}
+              {/* 2. Large Borderless Inline Event Title */}
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="세션 이름 (예: 북한산성 ~ 백운대 14K 트레일)"
-                className="w-full bg-transparent text-[22px] font-extrabold leading-tight tracking-[-0.025em] text-[#131517] placeholder:text-[#b4bac4] focus:outline-none sm:text-[25px]"
+                className="w-full bg-transparent text-[22px] font-extrabold leading-tight tracking-[-0.025em] text-[#171816] placeholder:text-[#9c9e98] focus:outline-none sm:text-[25px]"
               />
 
-              {/* 3. Luma Grouped Start Time & Location Card */}
-              <div className="divide-y divide-black/[0.06] rounded-[16px] bg-[#f5f6f8]">
+              {/* 3. Grouped Start Time & Location Card */}
+              <div className="divide-y divide-[#171816]/[0.08] rounded-[16px] border border-[#171816]/[0.08] bg-[#f6f5f1]">
                 {/* Row 1: Date & Time */}
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                   <div className="flex items-center gap-2.5">
@@ -702,11 +702,11 @@ export const CreateEventModal: React.FC<CreateEventModalProps> = ({
                 </div>
               )}
 
-              {/* 7. Full-Width Dark Charcoal Primary CTA */}
+              {/* 7. Full-Width Deep Moss Primary CTA */}
               <button
                 type="submit"
                 disabled={submitting || uploadingCover}
-                className="mt-auto inline-flex w-full items-center justify-center gap-2 rounded-[14px] bg-[#131517] py-3.5 text-[14px] font-bold text-white shadow-sm transition hover:bg-black active:scale-[0.99] disabled:opacity-60"
+                className="mt-auto inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2d4239] py-3.5 text-[14px] font-bold text-white shadow-sm transition hover:bg-[#1e3028] active:scale-[0.99] disabled:opacity-60"
               >
                 <span>
                   {submitting

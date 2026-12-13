@@ -277,9 +277,9 @@ export const FootprintMap: React.FC<FootprintMapProps> = ({
             "line-join": "round",
           },
           paint: {
-            "line-color": "#6366f1",
+            "line-color": "#2d4239",
             "line-width": 2,
-            "line-opacity": 0.52,
+            "line-opacity": 0.62,
             "line-dasharray": [3, 3],
           },
         });
