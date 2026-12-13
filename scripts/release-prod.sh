@@ -19,6 +19,7 @@ fi
 
 echo "=== [1/5] 배포 전 최종 로컬 검증 실행 ==="
 "$ROOT_DIR/scripts/verify-local.sh"
+git checkout -- web/tsconfig.tsbuildinfo 2>/dev/null || true
 
 echo "=== [2/5] staging 브랜치 원격 백업 푸시 ==="
 git push origin "$CURRENT_BRANCH"
