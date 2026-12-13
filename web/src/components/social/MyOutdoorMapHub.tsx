@@ -1,25 +1,27 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Award,
-  Calendar as CalendarIcon,
+  ArrowLeft,
   Camera,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Compass,
-  LayoutList,
+  Clock,
+  Expand,
+  Instagram,
   Lock,
+  MapPin,
   Medal,
   Mountain,
+  Pause,
   Pencil,
+  Play,
   Plus,
   RotateCcw,
-  Search,
+  Route,
   Share2,
   TrendingUp,
   User,
-  Users,
   X,
 } from "lucide-react";
 import {
@@ -41,8 +43,10 @@ interface MyOutdoorMapHubProps {
   currentUser: UserProfile | null;
   allLogs: OutdoorLog[];
   allEvents: CommunityEvent[];
+  onNavigateHome: () => void;
   onOpenCreateLog: (preset?: LogPresetInput) => void;
   onSelectLog: (log: OutdoorLog) => void;
+  onOpenShareCard?: (log: OutdoorLog) => void;
   onSelectEvent: (ev: CommunityEvent) => void;
   onOpenEditProfile: () => void;
   onOpenLogin: () => void;
@@ -50,63 +54,50 @@ interface MyOutdoorMapHubProps {
 }
 
 type KindTab = "all" | "race" | "mountain" | "trek_daily";
-type ViewStyle = "feed" | "calendar";
-
-const DAY_SHORT = ["일", "월", "화", "수", "목", "금", "토"];
 
 const THEME_GRADIENT: Record<string, string> = {
-  midnight: "from-[#1e293b] via-[#334155] to-[#0f172a]",
-  forest: "from-[#14532d] via-[#1f4d3f] to-[#0f291e]",
-  alpine: "from-[#1e3a5f] via-[#3b6e8c] to-[#172554]",
-  sunrise: "from-[#9a3412] via-[#c2410c] to-[#431407]",
-  obsidian: "from-[#18181b] via-[#27272a] to-[#09090b]",
-  minimal: "from-[#475569] via-[#64748b] to-[#334155]",
+  midnight: "from-[#4e4a41] via-[#37342e] to-[#272520]",
+  forest: "from-[#2b3b33] via-[#223029] to-[#17211c]",
+  alpine: "from-[#364b52] via-[#24353b] to-[#1c282d]",
+  sunrise: "from-[#6e4a32] via-[#4e3322] to-[#2c1d13]",
+  obsidian: "from-[#282a27] via-[#1c1e1c] to-[#121312]",
+  minimal: "from-[#5c5a53] via-[#46443e] to-[#2c2b27]",
 };
 
-function formatShortKoreanDate(isoDate: string): string {
-  const parts = isoDate.slice(0, 10).split("-");
-  if (parts.length !== 3) return isoDate;
-  return `${Number(parts[1])}월 ${Number(parts[2])}일`;
+function formatDotDate(isoDate: string): string {
+  return isoDate.slice(0, 10).replaceAll("-", ".");
 }
 
-function formatMonthHeading(ym: string): string {
-  const [y, m] = ym.split("-");
-  if (!y || !m) return ym;
-  return `${y}년 ${Number(m)}월`;
+function getShortPlace(log: OutdoorLog): string {
+  return (log.place_name || log.city || log.region || log.title).slice(0, 12);
 }
 
 export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
   profile,
   currentUser,
   allLogs,
-  allEvents,
+  onNavigateHome,
   onOpenCreateLog,
   onSelectLog,
-  onSelectEvent,
+  onOpenShareCard,
   onOpenEditProfile,
   onOpenLogin,
   onBackToMyMap,
 }) => {
   const [kindTab, setKindTab] = useState<KindTab>("all");
   const [yearFilter, setYearFilter] = useState("all");
-  const [query, setQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [viewStyle, setViewStyle] = useState<ViewStyle>("feed");
   const [hoveredLogId, setHoveredLogId] = useState<string | null>(null);
   const [focusedLogId, setFocusedLogId] = useState<string | null>(null);
+  const [cardOpen, setCardOpen] = useState(true);
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [showArcs, setShowArcs] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-
-  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-
-  const now = new Date();
-  const [calYear, setCalYear] = useState(now.getFullYear());
-  const [calMonth, setCalMonth] = useState(now.getMonth());
-  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
 
   const isMe = Boolean(currentUser && profile && currentUser.id === profile.id);
   const isViewingOther = Boolean(profile && (!currentUser || currentUser.id !== profile.id));
 
-  // Scope logs to target profile (own logs incl. private, or host's public logs)
+  // Scope logs to target profile
   const ownerLogs = useMemo(() => {
     if (!profile) return [];
     return allLogs
@@ -117,11 +108,6 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
       });
   }, [allLogs, profile, isMe]);
 
-  const hostedEvents = useMemo(() => {
-    if (!profile) return [];
-    return allEvents.filter((e) => e.host_id === profile.id && e.status !== "cancelled");
-  }, [allEvents, profile]);
-
   const availableYears = useMemo(() => {
     const set = new Set<string>();
     for (const l of ownerLogs) {
@@ -131,23 +117,13 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [ownerLogs]);
 
-  // Base filter before kindTab -> accurate counts
-  const baseFiltered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return ownerLogs.filter((l) => {
-      if (yearFilter !== "all" && !l.activity_date.startsWith(yearFilter)) return false;
-      if (q) {
-        const hay = `${l.title} ${l.memo} ${l.region} ${l.city} ${l.place_name} ${
-          l.linked_race_name || ""
-        }`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [ownerLogs, yearFilter, query]);
+  const yearFiltered = useMemo(() => {
+    if (yearFilter === "all") return ownerLogs;
+    return ownerLogs.filter((l) => l.activity_date.startsWith(yearFilter));
+  }, [ownerLogs, yearFilter]);
 
   const filteredLogs = useMemo(() => {
-    return baseFiltered.filter((l) => {
+    return yearFiltered.filter((l) => {
       if (kindTab === "race") return l.entry_kind === "race";
       if (kindTab === "mountain") {
         if (l.entry_kind === "mountain") return true;
@@ -168,84 +144,83 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
       }
       return true;
     });
-  }, [baseFiltered, kindTab]);
+  }, [yearFiltered, kindTab]);
 
-  // Inline lifetime summary stats (Option 2 compact header strip)
-  const summaryStats = useMemo(() => {
-    let totalKm = 0;
-    let raceCount = 0;
-    const kfsSet = new Set<string>();
-    for (const l of ownerLogs) {
-      if (l.distance_km) totalKm += Number(l.distance_km);
-      if (l.entry_kind === "race") raceCount++;
-      if (l.linked_trail_id) {
-        const tr = HIKING_TRAILS.find((t) => t.id === l.linked_trail_id);
-        if (tr?.kfs_number) kfsSet.add(tr.id);
-      }
-    }
-    return {
-      totalLogs: ownerLogs.length,
-      totalKm: Math.round(totalKm * 10) / 10,
-      raceCount,
-      kfsCount: kfsSet.size,
-    };
-  }, [ownerLogs]);
-
-  // Group filtered logs by YYYY-MM (Option 2 clean month headers)
-  const monthGroups = useMemo(() => {
-    const groups: Array<{ ym: string; label: string; items: OutdoorLog[] }> = [];
-    const byYm = new Map<string, (typeof groups)[number]>();
-    for (const l of filteredLogs) {
-      const ym = l.activity_date.slice(0, 7);
-      let g = byYm.get(ym);
-      if (!g) {
-        g = { ym, label: formatMonthHeading(ym), items: [] };
-        byYm.set(ym, g);
-        groups.push(g);
-      }
-      g.items.push(l);
-    }
-    return groups;
+  // Chronological oldest -> newest list for Option 2 footprint replay line
+  const chronologicalLogs = useMemo(() => {
+    return [...filteredLogs].sort((a, b) => {
+      const d = a.activity_date.localeCompare(b.activity_date);
+      return d !== 0 ? d : a.created_at.localeCompare(b.created_at);
+    });
   }, [filteredLogs]);
 
-  // Calendar helpers
-  const logsByDate = useMemo(() => {
-    const map = new Map<string, OutdoorLog[]>();
-    for (const l of filteredLogs) {
-      const k = l.activity_date.slice(0, 10);
-      const arr = map.get(k) || [];
-      arr.push(l);
-      map.set(k, arr);
+  // Ensure focusedLogId stays valid (defaults to latest memory in chronological order)
+  useEffect(() => {
+    if (chronologicalLogs.length === 0) {
+      setFocusedLogId(null);
+      setIsPlaying(false);
+      return;
     }
-    return map;
-  }, [filteredLogs]);
+    if (!focusedLogId || !chronologicalLogs.some((l) => l.id === focusedLogId)) {
+      setFocusedLogId(chronologicalLogs[chronologicalLogs.length - 1].id);
+      setActivePhotoIdx(0);
+    }
+  }, [chronologicalLogs, focusedLogId]);
 
-  const calendarCells = useMemo(() => {
-    const first = new Date(calYear, calMonth, 1);
-    const startWeekday = first.getDay();
-    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
-    const cells: Array<{ dateKey: string | null; day: number | null }> = [];
-    for (let i = 0; i < startWeekday; i++) cells.push({ dateKey: null, day: null });
-    const pad = (n: number) => String(n).padStart(2, "0");
-    for (let d = 1; d <= daysInMonth; d++) {
-      cells.push({
-        dateKey: `${calYear}-${pad(calMonth + 1)}-${pad(d)}`,
-        day: d,
+  const activeIdx = useMemo(() => {
+    if (!focusedLogId) return chronologicalLogs.length - 1;
+    return chronologicalLogs.findIndex((l) => l.id === focusedLogId);
+  }, [chronologicalLogs, focusedLogId]);
+
+  const activeLog = activeIdx >= 0 ? chronologicalLogs[activeIdx] : null;
+
+  // Reset thumbnail index when active log changes
+  useEffect(() => {
+    setActivePhotoIdx(0);
+  }, [activeLog?.id]);
+
+  // Auto-play chronological footprint journey replay
+  useEffect(() => {
+    if (!isPlaying || chronologicalLogs.length < 2) return;
+    const timer = window.setInterval(() => {
+      setFocusedLogId((prevId) => {
+        const cur = chronologicalLogs.findIndex((l) => l.id === prevId);
+        const nextIdx = cur < 0 || cur >= chronologicalLogs.length - 1 ? 0 : cur + 1;
+        return chronologicalLogs[nextIdx].id;
       });
+      setCardOpen(true);
+    }, 2400);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, chronologicalLogs]);
+
+  const handleTogglePlay = () => {
+    if (chronologicalLogs.length < 2) return;
+    if (!isPlaying) {
+      setShowArcs(true);
+      setCardOpen(true);
+      // If currently at the last memory, restart from the very first footprint
+      if (activeIdx >= chronologicalLogs.length - 1) {
+        setFocusedLogId(chronologicalLogs[0].id);
+      }
+      setIsPlaying(true);
+    } else {
+      setIsPlaying(false);
     }
-    return cells;
-  }, [calYear, calMonth]);
+  };
 
-  const selectedDayLogs = selectedDateKey ? logsByDate.get(selectedDateKey) || [] : [];
+  const handleStep = (delta: number) => {
+    if (chronologicalLogs.length === 0) return;
+    setIsPlaying(false);
+    const cur = activeIdx < 0 ? 0 : activeIdx;
+    const nextIdx = (cur + delta + chronologicalLogs.length) % chronologicalLogs.length;
+    setFocusedLogId(chronologicalLogs[nextIdx].id);
+    setCardOpen(true);
+  };
 
-  const activeCardId = hoveredLogId || focusedLogId || filteredLogs[0]?.id || null;
-
-  const hasActiveFilters = kindTab !== "all" || yearFilter !== "all" || query.trim() !== "";
-
-  const resetFilters = () => {
-    setKindTab("all");
-    setYearFilter("all");
-    setQuery("");
+  const handleSelectPin = (log: OutdoorLog) => {
+    setIsPlaying(false);
+    setFocusedLogId(log.id);
+    setCardOpen(true);
   };
 
   const handleShareProfile = async () => {
@@ -264,125 +239,72 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
-  const handleMapSelectLog = (log: OutdoorLog) => {
-    setFocusedLogId(log.id);
-    const el = cardRefs.current.get(log.id);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-    onSelectLog(log);
-  };
-
-  const shiftMonth = (delta: number) => {
-    const d = new Date(calYear, calMonth + delta, 1);
-    setCalYear(d.getFullYear());
-    setCalMonth(d.getMonth());
-    setSelectedDateKey(null);
-  };
+  const hasActiveFilters = kindTab !== "all" || yearFilter !== "all";
+  const progressPct =
+    chronologicalLogs.length > 1 && activeIdx >= 0
+      ? (activeIdx / (chronologicalLogs.length - 1)) * 100
+      : 100;
 
   return (
-    <div className="flex w-full flex-col lg:h-[calc(100dvh-57px)] lg:flex-row lg:overflow-hidden">
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#f6f4ef]">
       {/* =====================================================================
-          RIGHT ON DESKTOP / TOP ON MOBILE: FULL-HEIGHT POLARSTEPS PHOTO MAP
+          1. FULLSCREEN APPLE PHOTOS + FELT PHOTO-PIN MAP (100% Viewport)
       ===================================================================== */}
-      <section className="relative order-1 h-[42dvh] min-h-[280px] w-full shrink-0 border-b border-black/[0.07] lg:order-2 lg:h-full lg:w-[55%] lg:border-b-0">
-        <FootprintMap
-          logs={filteredLogs}
-          focusedLogId={focusedLogId || filteredLogs[0]?.id || null}
-          hoveredLogId={hoveredLogId}
-          onSelectLog={handleMapSelectLog}
-          onHoverLog={setHoveredLogId}
-          className="h-full w-full"
-        />
-      </section>
+      <FootprintMap
+        logs={filteredLogs}
+        focusedLogId={activeLog?.id || null}
+        hoveredLogId={hoveredLogId}
+        showArcs={showArcs}
+        rightInsetPx={cardOpen && activeLog ? 380 : 0}
+        onSelectLog={handleSelectPin}
+        onHoverLog={setHoveredLogId}
+        className="h-full w-full"
+      />
 
       {/* =====================================================================
-          LEFT ON DESKTOP / BOTTOM ON MOBILE: SCROLLABLE PHOTO JOURNAL FEED
+          2. TOP FLOATING FROSTED CAPSULE BAR (Option 1 Signature)
       ===================================================================== */}
-      <section className="order-2 flex w-full flex-1 flex-col bg-[#f6f5f1] lg:order-1 lg:h-full lg:w-[45%] lg:overflow-y-auto lg:border-r lg:border-[#171816]/[0.09]">
-        <div className="mx-auto w-full max-w-[620px] px-5 py-6 sm:px-7 sm:py-7">
-          {/* 1. Compact Profile Header Strip */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3.5">
-              {profile?.avatar_url ? (
-                <img
-                  src={profile.avatar_url}
-                  alt={profile.display_name}
-                  referrerPolicy="no-referrer"
-                  className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-[#fdfcfa] shadow-xs"
-                />
-              ) : (
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2d4239] text-white shadow-xs">
-                  {profile ? <User className="h-5 w-5" /> : <Compass className="h-5 w-5" />}
-                </div>
-              )}
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h1 className="truncate text-[18px] font-bold tracking-[-0.025em] text-[#171816]">
-                    {profile ? profile.display_name : "나의 아웃도어 지도"}
-                  </h1>
-                  {isViewingOther && hostedEvents.length > 0 && (
-                    <span className="shrink-0 rounded-full bg-[#e6ece9] px-2 py-0.5 text-[10.5px] font-bold text-[#21382e]">
-                      호스트 · {hostedEvents.length}회
-                    </span>
-                  )}
-                </div>
-                <p className="mt-0.5 truncate text-[12.5px] font-medium text-[#686a65] tabular-nums">
-                  {profile
-                    ? `기록 ${summaryStats.totalLogs} · 완주 대회 ${summaryStats.raceCount} · 명산 ${summaryStats.kfsCount} · ${summaryStats.totalKm.toLocaleString()}km`
-                    : "지도 위에 나의 러닝·등산·트래킹 추억 사진을 모아보세요"}
-                </p>
-              </div>
-            </div>
+      <header className="pointer-events-none fixed top-3.5 right-3.5 left-3.5 z-[450] flex justify-center sm:top-4 sm:right-5 sm:left-5">
+        <div className="pointer-events-auto flex w-full max-w-[1120px] flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[#171816]/[0.09] bg-[#fdfcfa]/92 px-3.5 py-2 shadow-[0_12px_36px_rgba(23,24,22,0.12)] backdrop-blur-md sm:flex-nowrap sm:rounded-full sm:px-4">
+          {/* Left: Brand Wordmark + Back to Home */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="inline-flex items-center gap-1.5 text-[15px] font-extrabold tracking-[-0.03em] text-[#171816] transition hover:opacity-75"
+            >
+              <span>Back to Raw</span>
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#2d4239]" />
+            </button>
 
-            {/* Subtle Profile Action Icons */}
-            <div className="flex shrink-0 items-center gap-1.5">
-              {isViewingOther && currentUser && onBackToMyMap && (
-                <button
-                  type="button"
-                  onClick={onBackToMyMap}
-                  className="rounded-full bg-[#eceae3] px-3 py-1.5 text-xs font-bold text-[#171816] transition hover:bg-[#e1ded4]"
-                >
-                  내 지도로
-                </button>
-              )}
-              {isMe && (
-                <button
-                  type="button"
-                  onClick={onOpenEditProfile}
-                  title="프로필 수정"
-                  aria-label="프로필 수정"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#171816]/[0.09] bg-[#fdfcfa] text-[#686a65] transition hover:border-[#2d4239]/35 hover:text-[#171816]"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-              )}
-              {profile && (
-                <button
-                  type="button"
-                  onClick={handleShareProfile}
-                  title="내 지도 링크 복사"
-                  aria-label="내 지도 링크 복사"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#171816]/[0.09] bg-[#fdfcfa] text-[#686a65] transition hover:border-[#2d4239]/35 hover:text-[#171816]"
-                >
-                  {copiedLink ? (
-                    <Check className="h-3.5 w-3.5 text-[#2d4239]" />
-                  ) : (
-                    <Share2 className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="inline-flex items-center gap-1 rounded-full bg-[#eceae3] px-2.5 py-1 text-[11.5px] font-semibold text-[#171816] transition hover:bg-[#e1ded4]"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              <span>홈으로</span>
+            </button>
+
+            {isViewingOther && currentUser && onBackToMyMap && (
+              <button
+                type="button"
+                onClick={onBackToMyMap}
+                className="hidden rounded-full bg-[#e6ece9] px-2.5 py-1 text-[11.5px] font-bold text-[#21382e] transition hover:bg-[#d7e3dd] sm:inline-flex"
+              >
+                내 지도로
+              </button>
+            )}
           </div>
 
-          {/* 2. Clean Filter Pill Row + Subtle View / Search Controls */}
-          <div className="mt-5 flex flex-wrap items-center gap-1.5">
+          {/* Center: Filter Pills + Year Dropdown */}
+          <div className="order-3 flex w-full items-center gap-1 overflow-x-auto pb-0.5 no-scrollbar sm:order-2 sm:w-auto sm:justify-center sm:pb-0">
             {(
               [
-                { id: "all" as const, label: "전체" },
-                { id: "race" as const, label: "완주 대회" },
-                { id: "mountain" as const, label: "100대 명산" },
-                { id: "trek_daily" as const, label: "트래킹 · 일상" },
+                { id: "all" as const, label: "전체", count: yearFiltered.length },
+                { id: "race" as const, label: "완주 대회", count: null },
+                { id: "mountain" as const, label: "100대 명산", count: null },
+                { id: "trek_daily" as const, label: "트래킹 · 일상", count: null },
               ] as const
             ).map((pill) => {
               const active = kindTab === pill.id;
@@ -390,536 +312,568 @@ export const MyOutdoorMapHub: React.FC<MyOutdoorMapHubProps> = ({
                 <button
                   key={pill.id}
                   type="button"
-                  onClick={() => setKindTab(pill.id)}
-                  className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${
+                  onClick={() => {
+                    setKindTab(pill.id);
+                    setIsPlaying(false);
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold transition ${
                     active
                       ? "bg-[#2d4239] text-white shadow-xs"
-                      : "border border-[#171816]/[0.09] bg-[#fdfcfa] text-[#171816] hover:border-[#2d4239]/35"
+                      : "text-[#686a65] hover:bg-[#eceae3] hover:text-[#171816]"
                   }`}
                 >
-                  {pill.label}
+                  <span>{pill.label}</span>
+                  {pill.count !== null && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10.5px] tabular-nums ${
+                        active ? "bg-white/20 text-white" : "bg-[#eceae3] text-[#171816]"
+                      }`}
+                    >
+                      {pill.count}
+                    </span>
+                  )}
                 </button>
               );
             })}
 
-            {/* Year Selector Pill */}
-            <div className="relative">
-              <select
-                value={yearFilter}
-                onChange={(e) => setYearFilter(e.target.value)}
-                aria-label="연도 선택"
-                className={`appearance-none rounded-full border py-1.5 pr-7 pl-3 text-[12.5px] font-semibold transition focus:outline-none cursor-pointer tabular-nums ${
-                  yearFilter !== "all"
-                    ? "border-[#2d4239] bg-[#2d4239] text-white"
-                    : "border-[#171816]/[0.09] bg-[#fdfcfa] text-[#171816] hover:border-[#2d4239]/35"
-                }`}
-              >
-                <option value="all" className="bg-white text-[#131517]">
-                  전체 연도
-                </option>
-                {availableYears.map((y) => (
-                  <option key={y} value={y} className="bg-white text-[#131517]">
-                    {y}년
+            {/* Year Selector */}
+            {availableYears.length > 0 && (
+              <div className="relative shrink-0">
+                <select
+                  value={yearFilter}
+                  onChange={(e) => {
+                    setYearFilter(e.target.value);
+                    setIsPlaying(false);
+                  }}
+                  aria-label="연도 선택"
+                  className={`appearance-none rounded-full py-1.5 pr-6.5 pl-3 text-[12px] font-bold transition focus:outline-none cursor-pointer tabular-nums ${
+                    yearFilter !== "all"
+                      ? "bg-[#2d4239] text-white"
+                      : "bg-[#eceae3] text-[#171816] hover:bg-[#e1ded4]"
+                  }`}
+                >
+                  <option value="all" className="bg-white text-[#171816]">
+                    전체 연도
                   </option>
-                ))}
-              </select>
-              <ChevronDown
-                className={`pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 ${
-                  yearFilter !== "all" ? "text-white/80" : "text-[#8a9099]"
-                }`}
-              />
-            </div>
-
-            {/* Far-Right Subtle Utility Icons (Search + Feed/Calendar Switch) */}
-            <div className="ml-auto flex items-center gap-1">
-              {ownerLogs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSearchOpen((v) => !v)}
-                  title="기록 검색"
-                  aria-label="기록 검색"
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
-                    searchOpen || query
-                      ? "border-[#131517] bg-[#131517] text-white"
-                      : "border-black/[0.08] bg-white text-[#5f6570] hover:border-black/20 hover:text-[#131517]"
+                  {availableYears.map((y) => (
+                    <option key={y} value={y} className="bg-white text-[#171816]">
+                      {y}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className={`pointer-events-none absolute top-1/2 right-2 h-3 w-3 -translate-y-1/2 ${
+                    yearFilter !== "all" ? "text-white/80" : "text-[#686a65]"
                   }`}
-                >
-                  <Search className="h-3.5 w-3.5" />
-                </button>
-              )}
-
-              <div className="inline-flex items-center rounded-full border border-black/[0.08] bg-white p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewStyle("feed")}
-                  title="포토 일지 보기"
-                  aria-label="포토 일지 보기"
-                  className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
-                    viewStyle === "feed"
-                      ? "bg-[#131517] text-white"
-                      : "text-[#6b707a] hover:text-[#131517]"
-                  }`}
-                >
-                  <LayoutList className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewStyle("calendar")}
-                  title="달력 보기"
-                  aria-label="달력 보기"
-                  className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
-                    viewStyle === "calendar"
-                      ? "bg-[#131517] text-white"
-                      : "text-[#6b707a] hover:text-[#131517]"
-                  }`}
-                >
-                  <CalendarIcon className="h-3.5 w-3.5" />
-                </button>
+                />
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Expandable Inline Search Bar */}
-          {searchOpen && (
-            <div className="relative mt-3">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8a9099]" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="대회명, 산 이름, 장소, 메모 검색..."
-                autoFocus
-                className="w-full rounded-[11px] border border-black/[0.1] bg-white py-2 pr-9 pl-9 text-xs font-medium text-[#131517] placeholder:text-[#9aa0a8] focus:border-[#131517] focus:outline-none"
-              />
-              {query && (
+          {/* Right: Create CTA + Share / Profile */}
+          <div className="order-2 flex shrink-0 items-center gap-1.5 sm:order-3">
+            <button
+              type="button"
+              onClick={() => onOpenCreateLog()}
+              className="inline-flex items-center gap-1 rounded-full bg-[#2d4239] px-3.5 py-1.5 text-[12px] font-bold text-white shadow-xs transition hover:bg-[#1e3028] active:scale-95"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>추억 기록하기</span>
+            </button>
+
+            {profile && (
+              <button
+                type="button"
+                onClick={handleShareProfile}
+                title="내 지도 링크 복사"
+                aria-label="내 지도 링크 복사"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#171816]/[0.09] bg-[#fdfcfa] text-[#686a65] transition hover:border-[#2d4239]/35 hover:text-[#171816]"
+              >
+                {copiedLink ? (
+                  <Check className="h-3.5 w-3.5 text-[#2d4239]" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
+
+            {isMe ? (
+              <button
+                type="button"
+                onClick={onOpenEditProfile}
+                title={`${profile?.display_name || "프로필"} 수정`}
+                aria-label="프로필 수정"
+                className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-[#171816]/[0.09] bg-[#eceae3] text-[#171816] transition hover:border-[#2d4239]/40"
+              >
+                {profile?.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={profile.display_name}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <Pencil className="h-3.5 w-3.5" />
+                )}
+              </button>
+            ) : !currentUser ? (
+              <button
+                type="button"
+                onClick={onOpenLogin}
+                title="로그인"
+                aria-label="로그인"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#171816]/[0.09] bg-[#fdfcfa] text-[#171816] transition hover:bg-[#eceae3]"
+              >
+                <User className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      {/* =====================================================================
+          3. RIGHT FLOATING MEMORY CARD (Option 1 Signature + Full-Bleed Photos)
+      ===================================================================== */}
+      {activeLog && cardOpen && (
+        <aside className="fixed right-3 bottom-[84px] left-3 z-[450] max-h-[54dvh] overflow-y-auto rounded-[22px] border border-[#171816]/[0.09] bg-[#fdfcfa]/96 p-4 shadow-[0_18px_50px_rgba(23,24,22,0.18)] backdrop-blur-md sm:top-[84px] sm:right-5 sm:bottom-auto sm:left-auto sm:max-h-[calc(100dvh-176px)] sm:w-[364px]">
+          {(() => {
+            const kindMeta = ENTRY_KIND_META[activeLog.entry_kind];
+            const actMeta = ACTIVITY_META[activeLog.activity_type];
+            const photos = activeLog.photos || [];
+            const activePhoto = photos[activePhotoIdx] || photos[0] || null;
+            const gradient =
+              THEME_GRADIENT[activeLog.cover_theme] || THEME_GRADIENT.forest;
+            const placeText = [activeLog.region, activeLog.city || activeLog.place_name]
+              .filter(Boolean)
+              .join(" ");
+
+            return (
+              <div className="space-y-3.5">
+                {/* Full-Bleed Natural-Ratio Photo (Zero Sidebars) */}
+                <div className="relative overflow-hidden rounded-[16px] bg-[#eceae3]">
+                  {activePhoto ? (
+                    <img
+                      src={activePhoto}
+                      alt={activeLog.title}
+                      className="block max-h-[300px] w-full h-auto object-cover object-[center_25%]"
+                    />
+                  ) : (
+                    <div
+                      className={`btr-contour-bg-dark flex aspect-[16/10] w-full flex-col justify-between bg-gradient-to-br ${gradient} p-4 text-white`}
+                    >
+                      <span className="w-fit rounded-full bg-white/15 px-2.5 py-0.5 text-[10.5px] font-bold backdrop-blur-xs">
+                        {kindMeta.label} · {actMeta.shortLabel}
+                      </span>
+                      <div className="text-right text-[22px] font-extrabold tabular-nums">
+                        {activeLog.distance_km ? `${activeLog.distance_km} km` : activeLog.region}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Top-Right Close + Expand Controls over Photo */}
+                  <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                    {activeLog.visibility === "private" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[10px] font-bold text-white backdrop-blur-xs">
+                        <Lock className="h-3 w-3" />
+                        비공개
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onSelectLog(activeLog)}
+                      title="전체 상세 열기"
+                      aria-label="전체 상세 열기"
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs transition hover:bg-black/75"
+                    >
+                      <Expand className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCardOpen(false);
+                        setIsPlaying(false);
+                      }}
+                      title="카드 닫기"
+                      aria-label="카드 닫기"
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-xs transition hover:bg-black/75"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Step Badge Top-Left when chronological line is active */}
+                  {chronologicalLogs.length >= 2 && activeIdx >= 0 && (
+                    <span className="absolute top-2.5 left-2.5 rounded-full bg-[#2d4239]/90 px-2.5 py-0.5 text-[10.5px] font-extrabold text-white backdrop-blur-xs tabular-nums">
+                      #{activeIdx + 1} / {chronologicalLogs.length}
+                    </span>
+                  )}
+                </div>
+
+                {/* Date & Kind Pills */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
+                  <span className="rounded-full bg-[#eceae3] px-2.5 py-0.5 text-[#171816] tabular-nums">
+                    {formatDotDate(activeLog.activity_date)}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 ${kindMeta.badgeBg} ${kindMeta.badgeText}`}
+                  >
+                    {kindMeta.label}
+                  </span>
+                </div>
+
+                {/* Title */}
+                <h2 className="text-[19px] font-extrabold leading-snug tracking-[-0.025em] text-[#171816]">
+                  {activeLog.title}
+                </h2>
+
+                {/* Metric Pills */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-[#171816] tabular-nums">
+                  {activeLog.distance_km && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#f6f5f1] px-2.5 py-1 ring-1 ring-[#171816]/[0.07]">
+                      <Route className="h-3 w-3 text-[#2d4239]" />
+                      {activeLog.distance_km} km
+                    </span>
+                  )}
+                  {activeLog.elevation_gain_m && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#efe8dc] px-2.5 py-1 text-[#7c5225]">
+                      <TrendingUp className="h-3 w-3" />
+                      D+{activeLog.elevation_gain_m.toLocaleString()}m
+                    </span>
+                  )}
+                  {placeText && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#f6f5f1] px-2.5 py-1 text-[#686a65] ring-1 ring-[#171816]/[0.07]">
+                      <MapPin className="h-3 w-3" />
+                      {placeText}
+                    </span>
+                  )}
+                  {activeLog.finish_time_text && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#e6ece9] px-2.5 py-1 text-[#21382e]">
+                      <Clock className="h-3 w-3" />
+                      {activeLog.finish_time_text}
+                    </span>
+                  )}
+                </div>
+
+                {/* Memo */}
+                {activeLog.memo && (
+                  <p className="text-[13px] leading-[1.6] text-[#686a65] whitespace-pre-line">
+                    {activeLog.memo}
+                  </p>
+                )}
+
+                {/* Multi-Photo Thumbnail Strip (Option 1 Exact Bottom Strip) */}
+                {photos.length > 1 && (
+                  <div className="pt-1">
+                    <div className="mb-1.5 text-[11px] font-bold text-[#686a65] tabular-nums">
+                      사진 {photos.length}장
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {photos.map((url, idx) => (
+                        <button
+                          key={`${url}-${idx}`}
+                          type="button"
+                          onClick={() => setActivePhotoIdx(idx)}
+                          className={`aspect-square overflow-hidden rounded-[10px] border-2 transition ${
+                            idx === activePhotoIdx
+                              ? "border-[#2d4239] shadow-xs"
+                              : "border-transparent opacity-70 hover:opacity-100"
+                          }`}
+                        >
+                          <img
+                            src={url}
+                            alt=""
+                            className="h-full w-full object-cover object-[center_25%]"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Footer Actions */}
+                <div className="flex items-center justify-between gap-2 border-t border-[#171816]/[0.08] pt-3">
+                  <div className="flex items-center gap-1.5">
+                    {onOpenShareCard && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenShareCard(activeLog)}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#2d4239] px-3 py-1.5 text-[11.5px] font-bold text-white transition hover:bg-[#1e3028]"
+                      >
+                        <Instagram className="h-3 w-3" />
+                        <span>카드 저장</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onSelectLog(activeLog)}
+                      className="rounded-full bg-[#eceae3] px-3 py-1.5 text-[11.5px] font-bold text-[#171816] transition hover:bg-[#e1ded4]"
+                    >
+                      전체 상세
+                    </button>
+                  </div>
+
+                  {chronologicalLogs.length >= 2 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleStep(-1)}
+                        aria-label="이전 발자취"
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-[#eceae3] text-[#171816] transition hover:bg-[#e1ded4]"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStep(1)}
+                        aria-label="다음 발자취"
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-[#eceae3] text-[#171816] transition hover:bg-[#e1ded4]"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+        </aside>
+      )}
+
+      {/* =====================================================================
+          4. BOTTOM CHRONOLOGICAL FOOTPRINT REPLAY LINE DOCK (Option 2 Feature!)
+      ===================================================================== */}
+      {chronologicalLogs.length > 0 && (
+        <div className="pointer-events-none fixed right-3 bottom-4 left-16 z-[440] flex justify-center sm:right-5 sm:bottom-5 sm:left-20">
+          <div className="pointer-events-auto flex w-full max-w-[660px] items-center gap-2.5 rounded-full border border-[#171816]/[0.09] bg-[#fdfcfa]/94 px-3 py-2 shadow-[0_12px_32px_rgba(23,24,22,0.14)] backdrop-blur-md sm:gap-3 sm:px-4">
+            {/* Play / Pause Chronological Replay */}
+            {chronologicalLogs.length >= 2 && (
+              <button
+                type="button"
+                onClick={handleTogglePlay}
+                title={isPlaying ? "발자취 재생 일시정지" : "시간순 발자취 재생"}
+                aria-label={isPlaying ? "일시정지" : "시간순 재생"}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                  isPlaying
+                    ? "bg-[#c85a32] text-white shadow-xs"
+                    : "bg-[#2d4239] text-white hover:bg-[#1e3028]"
+                }`}
+              >
+                {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 ml-0.5" />}
+              </button>
+            )}
+
+            {/* Prev / Next Step */}
+            {chronologicalLogs.length >= 2 && (
+              <div className="hidden items-center gap-0.5 sm:flex">
                 <button
                   type="button"
-                  onClick={() => setQuery("")}
-                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-[#8a9099] hover:text-[#131517]"
+                  onClick={() => handleStep(-1)}
+                  aria-label="이전 날짜 기록"
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#686a65] transition hover:bg-[#eceae3] hover:text-[#171816]"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
-              )}
-            </div>
-          )}
+                <button
+                  type="button"
+                  onClick={() => handleStep(1)}
+                  aria-label="다음 날짜 기록"
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#686a65] transition hover:bg-[#eceae3] hover:text-[#171816]"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
 
-          {/* 3. Main Content: Empty State / Photo Journal Feed / Calendar */}
-          <div className="mt-6">
+            {/* Interactive Chronological Step Line */}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                <span className="truncate text-[#171816]">
+                  {activeLog ? (
+                    <>
+                      <span className="text-[#c85a32] tabular-nums">
+                        {formatDotDate(activeLog.activity_date)}
+                      </span>
+                      <span className="mx-1.5 text-[#171816]/25">·</span>
+                      <span>{getShortPlace(activeLog)}</span>
+                    </>
+                  ) : (
+                    "시간순 발자취"
+                  )}
+                </span>
+                <span className="shrink-0 text-[10.5px] font-semibold text-[#686a65] tabular-nums">
+                  {activeIdx >= 0 ? activeIdx + 1 : 0} / {chronologicalLogs.length}
+                </span>
+              </div>
+
+              {/* Clickable Progress Track + Step Nodes */}
+              <div className="relative mt-1.5 flex h-3.5 items-center">
+                <div className="h-[3px] w-full rounded-full bg-[#e3e0d7]" />
+                <div
+                  className="absolute left-0 h-[3px] rounded-full bg-[#c85a32] transition-all duration-300"
+                  style={{ width: `${progressPct}%` }}
+                />
+                {chronologicalLogs.length <= 24 ? (
+                  <div className="absolute inset-0 flex items-center justify-between">
+                    {chronologicalLogs.map((log, idx) => {
+                      const isReached = idx <= activeIdx;
+                      const isCurrent = idx === activeIdx;
+                      return (
+                        <button
+                          key={log.id}
+                          type="button"
+                          onClick={() => handleSelectPin(log)}
+                          onMouseEnter={() => setHoveredLogId(log.id)}
+                          onMouseLeave={() => setHoveredLogId(null)}
+                          title={`${formatDotDate(log.activity_date)} · ${log.title}`}
+                          aria-label={`${formatDotDate(log.activity_date)} ${log.title}`}
+                          className={`rounded-full transition-all ${
+                            isCurrent
+                              ? "h-3.5 w-3.5 border-2 border-white bg-[#c85a32] shadow-sm scale-110"
+                              : isReached
+                              ? "h-2.5 w-2.5 border border-white bg-[#2d4239] hover:scale-125"
+                              : "h-2 w-2 bg-[#b7b4aa] hover:scale-125 hover:bg-[#2d4239]"
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <input
+                    type="range"
+                    min={0}
+                    max={chronologicalLogs.length - 1}
+                    value={Math.max(0, activeIdx)}
+                    onChange={(e) => {
+                      const idx = Number(e.target.value);
+                      const target = chronologicalLogs[idx];
+                      if (target) handleSelectPin(target);
+                    }}
+                    aria-label="시간순 발자취 탐색"
+                    className="absolute inset-0 w-full cursor-pointer opacity-0"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Footprint Line ON/OFF Toggle */}
+            {chronologicalLogs.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => setShowArcs((v) => !v)}
+                title={showArcs ? "발자취 선 숨기기" : "발자취 선 보이기"}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold transition ${
+                  showArcs
+                    ? "bg-[#e6ece9] text-[#21382e]"
+                    : "bg-[#eceae3] text-[#686a65] hover:text-[#171816]"
+                }`}
+              >
+                <Route className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">발자취 선</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          5. FLOATING EMPTY STATE OVER LIVE MAP (Logged-out / 0 Records / Filter Empty)
+      ===================================================================== */}
+      {(!profile || ownerLogs.length === 0 || filteredLogs.length === 0) && (
+        <div className="pointer-events-none fixed inset-0 z-[430] flex items-center justify-center p-5">
+          <div className="pointer-events-auto w-full max-w-[420px] rounded-[22px] border border-[#171816]/[0.09] bg-[#fdfcfa]/95 p-7 text-center shadow-[0_20px_60px_rgba(23,24,22,0.16)] backdrop-blur-md">
+            <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#2d4239] text-white shadow-xs">
+              <Camera className="h-5.5 w-5.5" />
+            </div>
+
             {!profile ? (
-              /* Logged-out Empty State */
-              <div className="rounded-[18px] border border-black/[0.07] bg-white p-8 text-center shadow-[0_2px_12px_rgba(19,21,23,0.03)]">
-                <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f2f4f7] text-[#131517]">
-                  <Camera className="h-5.5 w-5.5" />
-                </div>
-                <h2 className="text-[16.5px] font-bold tracking-[-0.02em] text-[#131517]">
-                  지도 위에 나의 아웃도어 추억을 기록해 보세요
+              <>
+                <h2 className="text-[17px] font-bold tracking-[-0.02em] text-[#171816]">
+                  지도 위에 나의 아웃도어 추억을 남겨보세요
                 </h2>
-                <p className="mx-auto mt-1.5 max-w-[340px] text-[13px] leading-relaxed text-[#6b707a]">
-                  완주한 마라톤 대회, 100대 명산 정상 사진, 주말 러닝과 트래킹을 날짜와 위치별로
-                  저장하면 오른쪽 지도에 나만의 포토 족적이 완성됩니다.
+                <p className="mt-1.5 text-[13px] leading-relaxed text-[#686a65]">
+                  완주한 대회, 100대 명산, 러닝과 트래킹 사진을 위치별로 기록하면 한국 지도 위에
+                  나만의 사진 핀과 시간순 발자취 선이 그려집니다.
                 </p>
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#131517] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-black active:scale-95"
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#2d4239] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#1e3028] active:scale-95"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>로그인하고 첫 추억 남기기</span>
                 </button>
-              </div>
+              </>
             ) : ownerLogs.length === 0 ? (
-              /* Logged-in First-Time Empty State */
-              <div className="rounded-[18px] border border-black/[0.07] bg-white p-7 text-center shadow-[0_2px_12px_rgba(19,21,23,0.03)]">
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f2f4f7] text-[#131517]">
-                  <Camera className="h-5.5 w-5.5" />
-                </div>
-                <h2 className="text-[16px] font-bold tracking-[-0.02em] text-[#131517]">
-                  {isMe ? "첫 아웃도어 추억 사진을 남겨보세요" : "아직 공개된 기록이 없습니다"}
+              <>
+                <h2 className="text-[16.5px] font-bold tracking-[-0.02em] text-[#171816]">
+                  {isMe ? "첫 아웃도어 추억 사진을 꽂아보세요" : "아직 공개된 기록이 없습니다"}
                 </h2>
-                <p className="mx-auto mt-1.5 max-w-[330px] text-[12.5px] leading-relaxed text-[#6b707a]">
+                <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#686a65]">
                   {isMe
-                    ? "사진과 날짜, 장소를 남기면 오른쪽 한국 지도 위에 원형 사진 핀이 바로 꽂힙니다."
-                    : "공개 아웃도어 기록이 등록되면 이곳과 지도에 표시됩니다."}
+                    ? "사진과 날짜, 장소를 남기면 지도 위에 추억 사진 핀과 시간순 발자취 라인이 바로 연결됩니다."
+                    : "공개 아웃도어 기록이 등록되면 지도 위에 표시됩니다."}
                 </p>
                 {isMe && (
-                  <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="mt-5 grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      onClick={() => onOpenCreateLog({ entry_kind: "race", activity_type: "running" })}
-                      className="flex flex-col items-center gap-1.5 rounded-[12px] border border-black/[0.08] bg-[#fafbfc] px-3 py-3 text-xs font-bold text-[#131517] transition hover:border-blue-300 hover:bg-blue-50/60"
+                      onClick={() =>
+                        onOpenCreateLog({ entry_kind: "race", activity_type: "running" })
+                      }
+                      className="flex flex-col items-center gap-1.5 rounded-[13px] border border-[#171816]/[0.09] bg-[#f6f5f1] px-2.5 py-3 text-[11.5px] font-bold text-[#171816] transition hover:border-[#2d4239]/40 hover:bg-[#e6ece9]"
                     >
-                      <Medal className="h-4 w-4 text-blue-600" />
-                      <span>완주 대회 기록</span>
+                      <Medal className="h-4 w-4 text-[#2d4239]" />
+                      <span>완주 대회</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => onOpenCreateLog({ entry_kind: "mountain", activity_type: "hiking" })}
-                      className="flex flex-col items-center gap-1.5 rounded-[12px] border border-black/[0.08] bg-[#fafbfc] px-3 py-3 text-xs font-bold text-[#131517] transition hover:border-amber-300 hover:bg-amber-50/60"
+                      onClick={() =>
+                        onOpenCreateLog({ entry_kind: "mountain", activity_type: "hiking" })
+                      }
+                      className="flex flex-col items-center gap-1.5 rounded-[13px] border border-[#171816]/[0.09] bg-[#f6f5f1] px-2.5 py-3 text-[11.5px] font-bold text-[#171816] transition hover:border-[#7c5225]/40 hover:bg-[#efe8dc]"
                     >
-                      <Mountain className="h-4 w-4 text-amber-700" />
-                      <span>명산 · 트래킹</span>
+                      <Mountain className="h-4 w-4 text-[#7c5225]" />
+                      <span>명산·트래킹</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => onOpenCreateLog({ entry_kind: "daily", activity_type: "running" })}
-                      className="flex flex-col items-center gap-1.5 rounded-[12px] border border-black/[0.08] bg-[#fafbfc] px-3 py-3 text-xs font-bold text-[#131517] transition hover:border-black/25 hover:bg-white"
+                      onClick={() =>
+                        onOpenCreateLog({ entry_kind: "daily", activity_type: "running" })
+                      }
+                      className="flex flex-col items-center gap-1.5 rounded-[13px] border border-[#171816]/[0.09] bg-[#f6f5f1] px-2.5 py-3 text-[11.5px] font-bold text-[#171816] transition hover:border-[#2d4239]/40 hover:bg-white"
                     >
-                      <Plus className="h-4 w-4 text-[#131517]" />
-                      <span>러닝 · 일상</span>
+                      <Plus className="h-4 w-4 text-[#2d4239]" />
+                      <span>러닝·일상</span>
                     </button>
                   </div>
                 )}
-              </div>
-            ) : filteredLogs.length === 0 ? (
-              /* Filter Empty State */
-              <div className="rounded-[16px] border border-black/[0.07] bg-white px-6 py-12 text-center">
-                <p className="text-sm font-bold text-[#131517]">조건에 맞는 기록이 없습니다.</p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-[16px] font-bold text-[#171816]">
+                  선택한 조건에 맞는 추억이 없습니다
+                </h2>
+                <p className="mt-1 text-xs text-[#686a65]">
+                  필터를 초기화하면 전체 발자취를 다시 볼 수 있습니다.
+                </p>
                 {hasActiveFilters && (
                   <button
                     type="button"
-                    onClick={resetFilters}
-                    className="mt-3 inline-flex items-center gap-1 rounded-full bg-[#131517] px-4 py-1.5 text-xs font-bold text-white"
+                    onClick={() => {
+                      setKindTab("all");
+                      setYearFilter("all");
+                    }}
+                    className="mt-4 inline-flex items-center gap-1 rounded-full bg-[#2d4239] px-4 py-2 text-xs font-bold text-white"
                   >
-                    <RotateCcw className="h-3 w-3" />
+                    <RotateCcw className="h-3.5 w-3.5" />
                     <span>필터 초기화</span>
                   </button>
                 )}
-              </div>
-            ) : viewStyle === "feed" ? (
-              /* ============================================================
-                 OPTION 2 PHOTO-FIRST MONTH-GROUPED JOURNAL FEED
-              ============================================================ */
-              <div className="space-y-7 pb-10">
-                {monthGroups.map((group) => (
-                  <div key={group.ym} className="space-y-4">
-                    {/* Clean Month Divider (Option 2 Exact Look) */}
-                    <div className="flex items-center justify-between border-b border-black/[0.07] pb-2">
-                      <h2 className="text-[13.5px] font-bold tracking-[-0.015em] text-[#3c4149] tabular-nums">
-                        {group.label}
-                      </h2>
-                      <span className="text-[11.5px] font-semibold text-[#8a9099] tabular-nums">
-                        {group.items.length}개의 추억
-                      </span>
-                    </div>
-
-                    {/* Large Photo-First Journal Cards */}
-                    <div className="space-y-4">
-                      {group.items.map((log) => {
-                        const isActive = activeCardId === log.id;
-                        const photoUrl = log.photos[0] || null;
-                        const kindMeta = ENTRY_KIND_META[log.entry_kind];
-                        const actMeta = ACTIVITY_META[log.activity_type];
-                        const placeLabel = [log.region, log.city || log.place_name]
-                          .filter(Boolean)
-                          .join(" ");
-                        const gradient =
-                          THEME_GRADIENT[log.cover_theme] || THEME_GRADIENT.midnight;
-
-                        return (
-                          <div
-                            key={log.id}
-                            ref={(node) => {
-                              if (node) cardRefs.current.set(log.id, node);
-                              else cardRefs.current.delete(log.id);
-                            }}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              setFocusedLogId(log.id);
-                              onSelectLog(log);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                setFocusedLogId(log.id);
-                                onSelectLog(log);
-                              }
-                            }}
-                            onMouseEnter={() => setHoveredLogId(log.id)}
-                            onMouseLeave={() => setHoveredLogId(null)}
-                            className={`group overflow-hidden rounded-[16px] bg-[#fdfcfa] text-left transition cursor-pointer ${
-                              isActive
-                                ? "ring-[1.5px] ring-[#2d4239] shadow-[0_8px_24px_rgba(45,66,57,0.1)]"
-                                : "ring-1 ring-[#171816]/[0.09] shadow-[0_1px_4px_rgba(23,24,22,0.03)] hover:ring-[#2d4239]/35 hover:shadow-[0_6px_18px_rgba(23,24,22,0.06)]"
-                            }`}
-                          >
-                            {/* Top Full-Bleed Natural-Ratio Photo Cover (Zero Sidebars, Portrait-Friendly) */}
-                            {photoUrl ? (
-                              <div className="relative w-full overflow-hidden bg-[#eceef1]">
-                                <img
-                                  src={photoUrl}
-                                  alt={log.title}
-                                  loading="lazy"
-                                  className="block max-h-[620px] w-full h-auto object-cover object-[center_25%] transition duration-300 group-hover:scale-[1.015]"
-                                />
-                                {log.photos.length > 1 && (
-                                  <span className="absolute right-2.5 bottom-2.5 z-[2] rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs tabular-nums">
-                                    사진 {log.photos.length}장
-                                  </span>
-                                )}
-                                {log.visibility === "private" && (
-                                  <span className="absolute top-2.5 right-2.5 z-[2] inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 text-[10.5px] font-bold text-white backdrop-blur-xs">
-                                    <Lock className="h-3 w-3" />
-                                    나만 보기
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <div
-                                className={`relative flex aspect-[16/6.8] w-full flex-col justify-between bg-gradient-to-br ${gradient} p-4 text-white`}
-                              >
-                                <div className="flex items-center justify-between">
-                                  <span className="rounded-full bg-white/16 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-xs">
-                                    {kindMeta.label} · {actMeta.shortLabel}
-                                  </span>
-                                  {log.visibility === "private" && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-black/35 px-2 py-0.5 text-[10.5px] font-bold">
-                                      <Lock className="h-3 w-3" />
-                                      나만 보기
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex items-end justify-between">
-                                  <div className="text-[12px] font-semibold text-white/80">
-                                    {log.place_name || placeLabel}
-                                  </div>
-                                  {log.distance_km && (
-                                    <div className="text-[22px] font-extrabold tracking-tight tabular-nums">
-                                      {log.distance_km} km
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Bottom Clean White Editorial Body */}
-                            <div className="px-4 py-3.5 sm:px-5 sm:py-4">
-                              {/* Date + Location */}
-                              <div className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-[#7d828c] tabular-nums">
-                                <span>{formatShortKoreanDate(log.activity_date)}</span>
-                                {placeLabel && (
-                                  <>
-                                    <span>·</span>
-                                    <span className="truncate">{placeLabel}</span>
-                                  </>
-                                )}
-                                <span
-                                  className={`ml-auto rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-bold ${kindMeta.badgeBg} ${kindMeta.badgeText}`}
-                                >
-                                  {kindMeta.label}
-                                </span>
-                              </div>
-
-                              {/* Title */}
-                              <h3 className="mt-1 text-[16.5px] font-bold leading-snug tracking-[-0.02em] text-[#131517]">
-                                {log.title}
-                              </h3>
-
-                              {/* Crisp Metric Pills */}
-                              {(log.distance_km || log.finish_time_text || log.pace_text || log.elevation_gain_m) && (
-                                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 tabular-nums">
-                                  {log.distance_km != null && (
-                                    <span className="rounded-[6px] bg-[#f2f4f7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#131517]">
-                                      {log.distance_km} km
-                                    </span>
-                                  )}
-                                  {log.finish_time_text && (
-                                    <span className="inline-flex items-center gap-1 rounded-[6px] bg-[#f2f4f7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#131517]">
-                                      <Award className="h-3 w-3 text-[#4f46e5]" />
-                                      {log.finish_time_text}
-                                    </span>
-                                  )}
-                                  {!log.finish_time_text && log.pace_text && (
-                                    <span className="rounded-[6px] bg-[#f2f4f7] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#5f6570]">
-                                      {log.pace_text}
-                                    </span>
-                                  )}
-                                  {log.elevation_gain_m != null && log.elevation_gain_m > 0 && (
-                                    <span className="inline-flex items-center gap-0.5 rounded-[6px] bg-[#e4f5ec]/80 px-2.5 py-0.5 text-[11.5px] font-bold text-[#0d7a48]">
-                                      <TrendingUp className="h-3 w-3" />
-                                      D+{log.elevation_gain_m}m
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-
-                              {/* Clean 2-Line Memo */}
-                              {log.memo && (
-                                <p className="mt-2.5 line-clamp-2 text-[13px] leading-relaxed text-[#5f6570]">
-                                  {log.memo}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-
-                {/* Hosted Sessions Trust Card (When viewing a session host's map) */}
-                {isViewingOther && hostedEvents.length > 0 && (
-                  <div className="rounded-[16px] border border-black/[0.07] bg-white p-4 space-y-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#131517]">
-                      <Users className="h-3.5 w-3.5 text-indigo-600" />
-                      <span>
-                        {profile?.display_name}님이 개설한 세션 ({hostedEvents.length})
-                      </span>
-                    </div>
-                    {hostedEvents.slice(0, 3).map((ev) => (
-                      <button
-                        key={ev.id}
-                        type="button"
-                        onClick={() => onSelectEvent(ev)}
-                        className="flex w-full items-center justify-between rounded-[10px] bg-[#f7f8f9] px-3 py-2 text-left text-xs transition hover:bg-[#eceef1]"
-                      >
-                        <span className="truncate font-semibold text-[#131517]">{ev.title}</span>
-                        <span className="ml-2 shrink-0 font-bold text-indigo-600">보기 →</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* ============================================================
-                 OPTIONAL COMPACT CALENDAR VIEW
-              ============================================================ */
-              <div className="space-y-4 pb-10">
-                <div className="rounded-[16px] border border-black/[0.07] bg-white p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => shiftMonth(-1)}
-                      aria-label="이전 달"
-                      className="rounded-[8px] p-1.5 text-[#5f6570] hover:bg-[#f2f4f7]"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <div className="text-[14.5px] font-bold text-[#131517] tabular-nums">
-                      {calYear}년 {calMonth + 1}월
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => shiftMonth(1)}
-                      aria-label="다음 달"
-                      className="rounded-[8px] p-1.5 text-[#5f6570] hover:bg-[#f2f4f7]"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-[#8a9099]">
-                    {DAY_SHORT.map((d) => (
-                      <div key={d} className="py-1">
-                        {d}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="mt-1 grid grid-cols-7 gap-1">
-                    {calendarCells.map((cell, idx) => {
-                      if (!cell.dateKey || !cell.day) {
-                        return <div key={`empty-${idx}`} className="h-12" />;
-                      }
-                      const dayLogs = logsByDate.get(cell.dateKey) || [];
-                      const isSel = selectedDateKey === cell.dateKey;
-                      const thumb = dayLogs.find((l) => l.photos[0])?.photos[0];
-                      return (
-                        <button
-                          key={cell.dateKey}
-                          type="button"
-                          onClick={() => setSelectedDateKey(isSel ? null : cell.dateKey)}
-                          className={`relative flex h-12 flex-col items-center justify-center overflow-hidden rounded-[10px] border text-xs transition ${
-                            isSel
-                              ? "border-[#131517] bg-[#131517] text-white"
-                              : dayLogs.length > 0
-                              ? "border-black/[0.1] bg-[#f7f8f9] font-bold text-[#131517] hover:border-black/25"
-                              : "border-transparent text-[#8a9099] hover:bg-[#f7f8f9]"
-                          }`}
-                        >
-                          {thumb && !isSel && (
-                            <img
-                              src={thumb}
-                              alt=""
-                              className="absolute inset-0 h-full w-full object-cover opacity-30"
-                            />
-                          )}
-                          <span className="relative z-10 tabular-nums">{cell.day}</span>
-                          {dayLogs.length > 0 && (
-                            <span
-                              className={`relative z-10 mt-0.5 h-1.5 w-1.5 rounded-full ${
-                                isSel ? "bg-white" : "bg-[#4f46e5]"
-                              }`}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {selectedDateKey && (
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between px-1">
-                      <span className="text-xs font-bold text-[#3c4149] tabular-nums">
-                        {selectedDateKey} ({selectedDayLogs.length}개)
-                      </span>
-                      {isMe && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenCreateLog({ activity_date: selectedDateKey })}
-                          className="inline-flex items-center gap-1 rounded-full bg-[#131517] px-2.5 py-1 text-[11px] font-bold text-white"
-                        >
-                          <Plus className="h-3 w-3" />
-                          <span>이 날에 기록</span>
-                        </button>
-                      )}
-                    </div>
-                    {selectedDayLogs.length === 0 ? (
-                      <div className="rounded-[12px] border border-black/[0.06] bg-white px-4 py-6 text-center text-xs text-[#8a9099]">
-                        이 날짜에 등록된 기록이 없습니다.
-                      </div>
-                    ) : (
-                      selectedDayLogs.map((log) => (
-                        <button
-                          key={log.id}
-                          type="button"
-                          onClick={() => {
-                            setFocusedLogId(log.id);
-                            onSelectLog(log);
-                          }}
-                          className="flex w-full items-center gap-3 rounded-[14px] border border-black/[0.07] bg-white p-3 text-left transition hover:border-black/20"
-                        >
-                          {log.photos[0] ? (
-                            <img
-                              src={log.photos[0]}
-                              alt={log.title}
-                              className="h-14 w-20 shrink-0 rounded-[10px] object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-[10px] bg-[#f2f4f7] text-[#6b707a]">
-                              <Camera className="h-4 w-4" />
-                            </div>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[14px] font-bold text-[#131517]">
-                              {log.title}
-                            </div>
-                            <div className="mt-0.5 truncate text-[12px] text-[#7d828c]">
-                              {log.region} {log.place_name}
-                              {log.distance_km ? ` · ${log.distance_km}km` : ""}
-                            </div>
-                          </div>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
+              </>
             )}
           </div>
         </div>
-      </section>
+      )}
     </div>
   );
 };
