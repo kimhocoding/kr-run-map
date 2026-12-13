@@ -327,6 +327,137 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
     [linkedEventId, events]
   );
 
+  const localPlaceMatches = useMemo<PlaceSearchResult[]>(() => {
+    const q = placeQuery.trim().toLowerCase();
+    if (!q) return [];
+    const results: PlaceSearchResult[] = [];
+    for (const p of QUICK_SPOT_PRESETS) {
+      if (`${p.label} ${p.region} ${p.city} ${p.venue}`.toLowerCase().includes(q)) {
+        results.push({
+          id: `spot-${p.label}`,
+          name: p.label,
+          sub: `${p.region} ${p.city} · ${p.venue}`,
+          lat: p.lat,
+          lng: p.lng,
+          region: p.region,
+          city: p.city,
+          source: "local",
+        });
+      }
+    }
+    for (const t of HIKING_TRAILS) {
+      if (results.length >= 6) break;
+      if (`${t.name} ${t.mountain_name} ${t.region} ${t.city} ${t.trailhead}`.toLowerCase().includes(q)) {
+        results.push({
+          id: `trail-${t.id}`,
+          name: t.mountain_name || t.name,
+          sub: `${t.region} ${t.city} · ${t.trailhead || t.name}`,
+          lat: t.lat,
+          lng: t.lng,
+          region: t.region,
+          city: t.city,
+          source: "local",
+        });
+      }
+    }
+    return results.slice(0, 5);
+  }, [placeQuery]);
+
+  const runPlaceSearch = async (rawQuery: string) => {
+    const q = rawQuery.trim();
+    if (q.length < 2) {
+      setRemotePlaceResults([]);
+      setPlaceSearchError(null);
+      setSearchingPlace(false);
+      return;
+    }
+
+    placeAbortRef.current?.abort();
+    const controller = new AbortController();
+    placeAbortRef.current = controller;
+
+    setSearchingPlace(true);
+    setPlaceSearchError(null);
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=ko&limit=6&q=${encodeURIComponent(
+        q
+      )}`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+      if (!res.ok) throw new Error("검색 응답 오류");
+      const data = (await res.json()) as Array<{
+        place_id: number;
+        name?: string;
+        display_name: string;
+        lat: string;
+        lon: string;
+        address?: Record<string, string>;
+      }>;
+
+      const mapped: PlaceSearchResult[] = data
+        .map<PlaceSearchResult | null>((item) => {
+          const parsedLat = Number(item.lat);
+          const parsedLng = Number(item.lon);
+          if (Number.isNaN(parsedLat) || Number.isNaN(parsedLng)) return null;
+          const inferred = inferRegionFromNominatim(item.address, parsedLat, parsedLng);
+          const primaryName =
+            item.name?.trim() || item.display_name.split(",")[0]?.trim() || q;
+          return {
+            id: `osm-${item.place_id}`,
+            name: primaryName,
+            sub: item.display_name,
+            lat: Number(parsedLat.toFixed(5)),
+            lng: Number(parsedLng.toFixed(5)),
+            region: inferred.region,
+            city: inferred.city,
+            source: "map",
+          };
+        })
+        .filter((x): x is PlaceSearchResult => x !== null);
+
+      setRemotePlaceResults(mapped);
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        setPlaceSearchError("실제 지도 검색에 잠시 실패했습니다. 지도를 직접 클릭해 지정할 수 있어요.");
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setSearchingPlace(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!open || activePanel !== "location") return;
+    const q = placeQuery.trim();
+    if (q.length < 2) {
+      setRemotePlaceResults([]);
+      setPlaceSearchError(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runPlaceSearch(q);
+    }, 420);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, placeQuery, activePanel]);
+
+  const combinedPlaceResults = useMemo(() => {
+    const out: PlaceSearchResult[] = [...localPlaceMatches];
+    for (const r of remotePlaceResults) {
+      const dup = out.some(
+        (existing) =>
+          Math.hypot(existing.lat - r.lat, existing.lng - r.lng) < 0.004 &&
+          existing.name === r.name
+      );
+      if (!dup) out.push(r);
+    }
+    return out.slice(0, 7);
+  }, [localPlaceMatches, remotePlaceResults]);
+
   if (!open) return null;
 
   const togglePanel = (panel: ActivePanel) => {
@@ -532,136 +663,6 @@ export const CreateLogModal: React.FC<CreateLogModalProps> = ({
 
   const activePhoto = photos[activePhotoIdx] || photos[0] || null;
   const themeObj = COVER_THEMES.find((t) => t.id === coverTheme) || COVER_THEMES[2];
-  const localPlaceMatches = useMemo<PlaceSearchResult[]>(() => {
-    const q = placeQuery.trim().toLowerCase();
-    if (!q) return [];
-    const results: PlaceSearchResult[] = [];
-    for (const p of QUICK_SPOT_PRESETS) {
-      if (`${p.label} ${p.region} ${p.city} ${p.venue}`.toLowerCase().includes(q)) {
-        results.push({
-          id: `spot-${p.label}`,
-          name: p.label,
-          sub: `${p.region} ${p.city} · ${p.venue}`,
-          lat: p.lat,
-          lng: p.lng,
-          region: p.region,
-          city: p.city,
-          source: "local",
-        });
-      }
-    }
-    for (const t of HIKING_TRAILS) {
-      if (results.length >= 6) break;
-      if (`${t.name} ${t.mountain_name} ${t.region} ${t.city} ${t.trailhead}`.toLowerCase().includes(q)) {
-        results.push({
-          id: `trail-${t.id}`,
-          name: t.mountain_name || t.name,
-          sub: `${t.region} ${t.city} · ${t.trailhead || t.name}`,
-          lat: t.lat,
-          lng: t.lng,
-          region: t.region,
-          city: t.city,
-          source: "local",
-        });
-      }
-    }
-    return results.slice(0, 5);
-  }, [placeQuery]);
-
-  const runPlaceSearch = async (rawQuery: string) => {
-    const q = rawQuery.trim();
-    if (q.length < 2) {
-      setRemotePlaceResults([]);
-      setPlaceSearchError(null);
-      setSearchingPlace(false);
-      return;
-    }
-
-    placeAbortRef.current?.abort();
-    const controller = new AbortController();
-    placeAbortRef.current = controller;
-
-    setSearchingPlace(true);
-    setPlaceSearchError(null);
-
-    try {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=ko&limit=6&q=${encodeURIComponent(
-        q
-      )}`;
-      const res = await fetch(url, {
-        signal: controller.signal,
-        headers: { Accept: "application/json" },
-      });
-      if (!res.ok) throw new Error("검색 응답 오류");
-      const data = (await res.json()) as Array<{
-        place_id: number;
-        name?: string;
-        display_name: string;
-        lat: string;
-        lon: string;
-        address?: Record<string, string>;
-      }>;
-
-      const mapped: PlaceSearchResult[] = data
-        .map<PlaceSearchResult | null>((item) => {
-          const parsedLat = Number(item.lat);
-          const parsedLng = Number(item.lon);
-          if (Number.isNaN(parsedLat) || Number.isNaN(parsedLng)) return null;
-          const inferred = inferRegionFromNominatim(item.address, parsedLat, parsedLng);
-          const primaryName =
-            item.name?.trim() || item.display_name.split(",")[0]?.trim() || q;
-          return {
-            id: `osm-${item.place_id}`,
-            name: primaryName,
-            sub: item.display_name,
-            lat: Number(parsedLat.toFixed(5)),
-            lng: Number(parsedLng.toFixed(5)),
-            region: inferred.region,
-            city: inferred.city,
-            source: "map",
-          };
-        })
-        .filter((x): x is PlaceSearchResult => x !== null);
-
-      setRemotePlaceResults(mapped);
-    } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        setPlaceSearchError("실제 지도 검색에 잠시 실패했습니다. 지도를 직접 클릭해 지정할 수 있어요.");
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        setSearchingPlace(false);
-      }
-    }
-  };
-
-  useEffect(() => {
-    if (activePanel !== "location") return;
-    const q = placeQuery.trim();
-    if (q.length < 2) {
-      setRemotePlaceResults([]);
-      setPlaceSearchError(null);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      void runPlaceSearch(q);
-    }, 420);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placeQuery, activePanel]);
-
-  const combinedPlaceResults = useMemo(() => {
-    const out: PlaceSearchResult[] = [...localPlaceMatches];
-    for (const r of remotePlaceResults) {
-      const dup = out.some(
-        (existing) =>
-          Math.hypot(existing.lat - r.lat, existing.lng - r.lng) < 0.004 &&
-          existing.name === r.name
-      );
-      if (!dup) out.push(r);
-    }
-    return out.slice(0, 7);
-  }, [localPlaceMatches, remotePlaceResults]);
 
   const handleSelectPlaceResult = (res: PlaceSearchResult) => {
     setLat(res.lat);
