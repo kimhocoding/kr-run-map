@@ -168,13 +168,13 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
             <span>BACK TO RAW · MOVE TIME OUTSIDE</span>
           </div>
 
-          <h1 className="text-[40px] font-extrabold leading-[1.13] tracking-[-0.035em] text-[#171816] sm:text-[54px]">
-            Back to Raw,
-            <span className="mt-0.5 block text-[#2d4239]">Move Time Outside</span>
+          <h1 className="text-[40px] font-extrabold leading-[1.14] tracking-[-0.035em] text-[#171816] sm:text-[54px]">
+            함께 달리는 세션
+            <span className="mt-0.5 block text-[#2d4239]">나가자 밖으로</span>
           </h1>
 
-          <p className="mx-auto mt-4 max-w-[440px] text-[15px] leading-[1.65] font-medium text-[#686a65] sm:text-[16px]">
-            화면의 시간을 바깥으로. 러닝 세션부터 전국 대회, 100대 명산·종주·트래킹, 나만의 아웃도어 지도까지.
+          <p className="mx-auto mt-4 max-w-[480px] break-keep text-[15px] leading-[1.65] font-medium text-[#686a65] sm:text-[16px]">
+            러닝 세션부터 전국 대회, 100대 명산·종주·트래킹, 나만의 아웃도어 지도까지.
           </p>
 
           <div className="mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
