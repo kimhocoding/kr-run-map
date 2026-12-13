@@ -174,7 +174,7 @@ export const DashboardHome: React.FC<DashboardHomeProps> = ({
           </h1>
 
           <p className="mx-auto mt-4 max-w-[480px] break-keep text-[15px] leading-[1.65] font-medium text-[#686a65] sm:text-[16px]">
-            러닝 세션부터 전국 대회, 100대 명산·종주·트래킹, 나만의 아웃도어 지도까지.
+            걷고, 달리고, 오르고! 러닝 세션부터 대회, 하이킹·트래킹, 나만의 아웃도어 지도까지.
           </p>
 
           <div className="mt-8 flex flex-col items-center justify-center gap-2.5 sm:flex-row">
