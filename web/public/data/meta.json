@@ -1,30 +1,30 @@
 {
-  "updated_at": "2026-12-16T17:53:27+09:00",
-  "total_races": 669,
+  "updated_at": "2026-12-17T09:44:25+09:00",
+  "total_races": 671,
   "gpx_races": 8,
   "course_files": 9,
   "status_counts": {
     "closed": 13,
     "announced": 32,
-    "open": 49,
-    "predicted": 552,
+    "open": 52,
+    "predicted": 551,
     "upcoming": 23
   },
   "category_counts": {
-    "road": 507,
-    "trail": 162
+    "road": 508,
+    "trail": 163
   },
   "sources": {
     "series_master": "ok (21)",
-    "marathon_online": "ok (2027:80(open:51), 2026:582(open:1), details:82)",
-    "trailrunners_kr": "ok (133 live + archive Korean trail races)",
+    "marathon_online": "ok (2027:83(open:54), 2026:582(open:1), details:85)",
+    "trailrunners_kr": "ok (134 live + archive Korean trail races)",
     "naver_ai_discovery": "idle (set NAVER_SEARCH_CLIENT_ID/SECRET to enable Layer-2 discovery)",
     "community": "ok (0 added, 0 soldout overrides)",
-    "early_close_checker": "ok (checked:49, verified_open:29, early_closed:0, partial:0, check_official:20)"
+    "early_close_checker": "ok (checked:52, verified_open:25, early_closed:0, partial:0, check_official:27)"
   },
   "validation": {
-    "total_input": 669,
-    "valid_count": 669,
+    "total_input": 671,
+    "valid_count": 671,
     "invalid_count": 0,
     "invalid_samples": [],
     "rollback_triggered": false,
